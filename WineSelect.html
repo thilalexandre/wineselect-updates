@@ -320,6 +320,36 @@ function libelleStyle(w) {
   const l = p ? (LIBELLES_SUCROSITE[w.type] || [])[Math.max(0, Math.min(3, p.sucrosite || 0))] : null;
   return l || c.libelle;
 }
+// Température de service (29 nov. 2026), d'après la couleur et le profil du vin.
+function temperatureService(w) {
+  const p = PROFILS_VINS[w.id];
+  if (w.type === 'bulles') return '6 à 8 °C';
+  if (w.type === 'rosé') return '8 à 10 °C';
+  if (w.type === 'blanc') return p && p.sucrosite < 2 && (p.corps >= 3 || p.boise >= 1) ? '11 à 13 °C' : '8 à 10 °C';
+  if (w.type === 'rouge') {
+    if (!p) return '15 à 17 °C';
+    if (p.sucrosite >= 2) return '14 à 16 °C';
+    if (p.corps === 1 || (p.tanins <= 1 && p.fraicheur === 3)) return '13 à 14 °C';
+    return p.corps === 3 ? '16 à 18 °C' : '15 à 16 °C';
+  }
+  return '';
+}
+// Potentiel de garde (vins à offrir, 29 nov. 2026) : une estimation prudente d'après la couleur,
+// la structure et l'appellation ; avec le millésime, l'année jusqu'à laquelle le boire.
+const APPELLATIONS_DE_GARDE = /pauillac|margaux|saint-julien|saint-est[èe]phe|pomerol|pessac|saint-[ée]milion grand cru|hermitage|c[ôo]te-r[ôo]tie|cornas|ch[âa]teauneuf|bandol|madiran|cahors|gevrey|pommard|volnay|nuits|vosne|chambolle|corton|grand cru|premier cru|1er cru/i;
+function gardeVin(w) {
+  const p = PROFILS_VINS[w.id] || {};
+  const texte = [w.appellation, w.name].join(' ');
+  let ans = null;   // [min, max] en années après le millésime ; null = à boire jeune
+  if (w.type === 'rouge') ans = APPELLATIONS_DE_GARDE.test(texte) && p.tanins >= 2 ? [8, 15] : p.corps === 3 && p.tanins === 3 ? [5, 10] : p.corps >= 2 && p.tanins >= 2 ? [3, 6] : null;
+  else if (w.type === 'blanc') ans = p.sucrosite >= 3 || /sauternes|barsac|vin jaune/i.test(texte) ? [10, 20] : p.sucrosite === 2 ? [5, 10]
+    : APPELLATIONS_DE_GARDE.test(texte) || /meursault|savenni[èe]res|puligny|chassagne/i.test(texte) || (p.boise >= 1 && p.corps >= 2) ? [3, 6] : null;
+  else if (w.type === 'bulles') ans = /champagne/i.test(texte + ' ' + w.region) ? [2, 4] : null;
+  if (!ans) return w.type === 'rosé' ? 'À boire dans l\'année' : 'À boire dans les 2 ans';
+  const an = parseInt(w.millesime, 10);
+  if (an > 1900) return 'À garder jusqu\'en ' + (an + ans[1]) + ' environ';
+  return 'Se garde ' + ans[0] + ' à ' + ans[1] + ' ans';
+}
 function PastilleCouleur({wine, petit}) {
   const c = couleurVin(wine);
   if (!c) return null;
@@ -445,6 +475,7 @@ const PAIRING_DETAILS = {
     {id:'dure', label:'Pâte dure (comté, gruyère)'},
     {id:'bleu', label:'Bleu (roquefort)'},
     {id:'fondu', label:'Raclette, fondue'},
+    {id:'plateau', label:'Plateau de fromages'},
   ],
 };
 // Menu de Noël : case de « Qu'allez-vous manger ? » affichée du 1er novembre au 6 janvier
@@ -1204,12 +1235,14 @@ function WineCard({wine, compact=false, onClick}) {
 // conversation et choix mystère. Habillage de l'accueil en tablette debout : carte crème
 // à liseré or, nom en Cormorant, origine en évidence, style (sec, moelleux...) en toutes
 // lettres, repères en tuiles, où le trouver (et s'il est aussi au frais).
-function FicheVin({wine, role, onClose, enPage}) {
+function FicheVin({wine, role, onClose, enPage, offrir}) {
   const I = C_IVOIRE;
   const sans = {fontFamily:'Montserrat,sans-serif'};
   const c = couleurVin(wine) || {};
   const repere = [role || ROLE_LABELS[wine.aiRole], wine.accord].filter(Boolean).join(' · ');
-  const tuiles = [['Style', libelleStyle(wine)], ['Cépage', wine.grape], ['Millésime', wine.millesime], ['Prix', String(wine.price).replace('.', ',') + ' €']].filter(t => t[1]);
+  // Service et, pour un cadeau, potentiel de garde (29 nov. 2026)
+  const tuiles = [['Style', libelleStyle(wine)], ['Cépage', wine.grape], ['Millésime', wine.millesime], ['Prix', String(wine.price).replace('.', ',') + ' €'],
+    ['Servir à', temperatureService(wine)], offrir ? ['Garde', gardeVin(wine)] : null].filter(t => t && t[1]);
   const titre = t => <div style={capsIv(11, I.gold, {letterSpacing:'.22em', fontWeight:600, marginBottom:8})}>{t}</div>;
   return (
     <div style={{...sans, width:'100%', background:'#fffdf8', border:'1.5px solid #c9a96a', borderRadius:28, padding:'16px 16px 22px', textAlign:'left', boxShadow:enPage ? '0 26px 50px -32px rgba(94,22,34,.5)' : '0 30px 70px rgba(42,18,21,.25)'}}>
@@ -1225,8 +1258,8 @@ function FicheVin({wine, role, onClose, enPage}) {
         <Separateur I={I} marge="18px auto 18px"/>
       </div>
       <div style={{display:'grid', gridTemplateColumns:'repeat(2, minmax(0, 1fr))', gap:10}}>
-        {tuiles.map(([k, v]) => (
-          <div key={k} style={{background:I.bg, border:'1px solid ' + I.bord, borderRadius:16, padding:'12px 14px', textAlign:'center'}}>
+        {tuiles.map(([k, v], i) => (
+          <div key={k} style={{background:I.bg, border:'1px solid ' + I.bord, borderRadius:16, padding:'12px 14px', textAlign:'center', gridColumn:(i === tuiles.length - 1 && tuiles.length % 2) ? '1 / -1' : 'auto'}}>
             <div style={capsIv(10, I.muted, {letterSpacing:'.2em', fontWeight:600, marginBottom:5})}>{k}</div>
             <div style={{...serif, fontSize:k === 'Prix' ? 30 : 21, fontWeight:600, color:k === 'Prix' ? I.wine : I.ink, lineHeight:1.15, display:'flex', alignItems:'center', justifyContent:'center', gap:8}}>
               {k === 'Style' && c.teinte && <span style={{width:11, height:11, borderRadius:'50%', background:c.teinte, flexShrink:0}}/>}
@@ -1247,12 +1280,12 @@ function FicheVin({wine, role, onClose, enPage}) {
     </div>
   );
 }
-function WineModal({wine, role, onClose}) {
+function WineModal({wine, role, onClose, offrir}) {
   if (!wine) return null;
   return (
     <div style={{position:'fixed', inset:0, background:'rgba(42,18,21,.45)', display:'flex', alignItems:'flex-start', justifyContent:'center', zIndex:300, padding:'24px 16px', overflowY:'auto', backdropFilter:'blur(3px)'}} onClick={onClose}>
       <div style={{width:'100%', maxWidth:560, margin:'auto 0'}} onClick={e=>e.stopPropagation()}>
-        <FicheVin wine={wine} role={role} onClose={onClose}/>
+        <FicheVin wine={wine} role={role} onClose={onClose} offrir={offrir}/>
       </div>
     </div>
   );
@@ -1512,7 +1545,7 @@ const TEINTES_DETAIL = {
   'volaille/grillee': T('#d6832b'), 'volaille/sauce': T('#8e3b2e'), 'volaille/canard': T('#7d1f2e'),
   'poisson/cru': T('#2a8f8f'), 'poisson/grille': T('#3e6fa6'), 'poisson/sauce': T('#b0902e'),
   'fruits de mer/cru': T('#4a7896'), 'fruits de mer/cuit': T('#d9694a'),
-  'fromage/frais': T('#5f9a5f'), 'fromage/molle': T('#b8962e'), 'fromage/dure': T('#c9742a'), 'fromage/bleu': T('#3d6a9a'), 'fromage/fondu': T('#9a4a2e'),
+  'fromage/frais': T('#5f9a5f'), 'fromage/molle': T('#b8962e'), 'fromage/dure': T('#c9742a'), 'fromage/bleu': T('#3d6a9a'), 'fromage/fondu': T('#9a4a2e'), 'fromage/plateau': T('#8a6a2e'),
 };
 // Menu de Noël : la couleur du plat
 const TEINTES_NOEL = {
@@ -2202,6 +2235,8 @@ function Results({results, setView, setResults, setOccupe}) {
       })
       .catch(() => setRelance('erreur'));
   };
+  // Vin à offrir : potentiel de garde sur les cartes et la fiche (29 nov. 2026)
+  const offrir = !!(results.avis && results.avis.occasion === 'offrir');
   const ouvrir = w => { setModal(w); noterUsage('fiche', {mode:'guide', vin:w.id}); };
   // Le libellé vient du rôle réel du vin (aiRole, assigné par le sommelier ou par
   // l'heuristique de repli) — jamais de sa position dans le tableau. Le
@@ -2282,6 +2317,7 @@ function Results({results, setView, setResults, setOccupe}) {
             {detailsSansOrigine(hero) && <div style={{fontSize:15, color:IV.muted, lineHeight:1.5}}>{detailsSansOrigine(hero)}</div>}
             <div style={{height:1, background:IV.line}}/>
             {(hero.aiReason || hero.tastingNotes) && <p style={{margin:0, fontSize:16, lineHeight:1.55, color:'#3f2a26'}}>{hero.aiReason || hero.tastingNotes}</p>}
+            {offrir && <div style={{fontSize:15, color:IV.body, lineHeight:1.5}}>{'Garde : ' + gardeVin(hero)}</div>}
             <EmplacementVin wine={hero} grand={true}/>
             <div style={{marginTop:'auto', display:'flex', alignItems:'flex-end', justifyContent:'space-between', gap:12, flexWrap:'wrap', paddingTop:6}}>
               <div style={{display:'flex', flexDirection:'column', gap:5}}>
@@ -2311,6 +2347,7 @@ function Results({results, setView, setResults, setOccupe}) {
                 </div>
                 {detailsSansOrigine(w) && <div style={{fontSize:13, color:IV.muted, lineHeight:1.5}}>{detailsSansOrigine(w)}</div>}
                 {(w.aiReason || w.tastingNotes) && <p style={{margin:0, fontSize:13, lineHeight:1.6, color:IV.body}}>{w.aiReason || w.tastingNotes}</p>}
+                {offrir && <div style={{fontSize:13, color:IV.body, lineHeight:1.5}}>{'Garde : ' + gardeVin(w)}</div>}
                 <EmplacementVin wine={w}/>
                 <div style={{marginTop:'auto', display:'flex', alignItems:'baseline', justifyContent:'space-between', paddingTop:6}}>
                   <span style={{...serif, fontSize:32, fontWeight:600, color:IV.wine}}>{prix(w.price)}</span>
@@ -2343,7 +2380,7 @@ function Results({results, setView, setResults, setOccupe}) {
           <button onClick={()=>setView('chat')} className="ws-tap" style={{...sans, flex:1, minWidth:200, minHeight:58, background:'rgba(255,255,255,.55)', border:'1px solid '+IV.line2, borderRadius:999, color:IV.ink, ...serif, fontSize:21, fontWeight:600, cursor:'pointer'}}>Demander au sommelier</button>
         </div>
       </div>
-      {modal && <WineModal wine={modal} onClose={()=>setModal(null)}/>}
+      {modal && <WineModal wine={modal} offrir={offrir} onClose={()=>setModal(null)}/>}
     </div>
   );
 }

@@ -432,6 +432,13 @@ const FILES = [
     sansSauvegarde: true,
   },
   {
+    name: 'vendor/accords/prep-fromage-plateau.webp',
+    url: 'https://raw.githubusercontent.com/thilalexandre/wineselect-updates/refs/heads/main/vendor/accords/prep-fromage-plateau.webp',
+    minLength: 5000,
+    binaire: true,
+    sansSauvegarde: true,
+  },
+  {
     name: 'vendor/accords/prep-fromage-frais.webp',
     url: 'https://raw.githubusercontent.com/thilalexandre/wineselect-updates/refs/heads/main/vendor/accords/prep-fromage-frais.webp',
     minLength: 5000,

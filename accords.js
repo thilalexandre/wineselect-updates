@@ -27,6 +27,7 @@ const REGLAGES = {
   decouverteEcartMax: 10,  // la découverte doit être à moins de 10 points du meilleur vin
   decouverteNoteMin: 75,   // ... et avoir au moins 75
   prixMaxSansBudget: 45,   // sans budget annoncé, on reste grand public (sauf intention premium)
+  rotation: 4,             // tirage au sort entre vins presque à égalité (sélection guidée), en points
 };
 
 const LISTES = {
@@ -198,6 +199,10 @@ function noterVin(wine, d) {
   if (d.region && wine.region && String(wine.region).toLowerCase().includes(String(d.region).toLowerCase())) {
     add(18, 'accord de terroir (' + wine.region + ')');
   }
+  // Accord classique du bouton choisi (voir CLASSIQUES) : un seul bonus par vin
+  const texteVin = [wine.region, wine.appellation, wine.grape, wine.name].filter(Boolean).join(' ');
+  const classique = (d.classiques || []).find(([couleur, motif]) => couleur === t && motif.test(texteVin));
+  if (classique) add(10, classique[2]);
   if (allege) {
     add(15, 'vivacité qui allège un plat riche');
   }
@@ -338,6 +343,7 @@ function decrireProfil(wine) {
   const t = wine.type;
   const parts = (AXES_PROMPT[t] || []).map(ax => NOMS[ax] + ' ' + libelle(t, ax, p[ax]));
   if (t !== 'bulles' && p.sucrosite > 0) parts.push(libelle(t, 'sucrosite', p.sucrosite));
+  else if (t === 'blanc') parts.push('sec');   // le sommelier distingue ainsi secs et moelleux
   if (t === 'blanc' && p.oxydatif) parts.push('style oxydatif');
   return parts.join(', ');
 }
@@ -659,6 +665,9 @@ const PLATS_CATEGORIES = {
   // Raclette, fondue (17 nov. 2026) : fromage fondu, riche et gras ; accord régional savoyard,
   // rouge léger si le client veut du rouge (règle fromageFondu de noterVin)
   'fromage/fondu':  { plat: 'raclette ou fondue (fromage fondu)', proteine: 'fromage', cuisson: 'gratine', sauce: 'fromage', corps: 3, gras: 3, intensite: 2, region: 'Savoie' },
+  // Plateau de fromages variés (29 nov. 2026) : un vin polyvalent, blanc sec qui a de la matière
+  // ou rouge léger et fruité ; jamais un rouge tannique ni un vin calé sur un seul fromage
+  'fromage/plateau':{ plat: 'plateau de fromages variés', proteine: 'fromage', corps: 2, gras: 2, sousbois: 1, intensite: 2 },
   'charcuterie':    { plat: 'charcuterie', proteine: 'charcuterie', corps: 2, gras: 2, intensite: 2 },
   'dessert':        { plat: 'dessert', proteine: 'dessert', sucre: 2, corps: 2, intensite: 2 },
   'méditerranéen':  { plat: 'cuisine méditerranéenne', proteine: 'aucun', sauce: 'tomate', corps: 2, acidite: 2, aromatique: 2, intensite: 2 },
@@ -672,9 +681,55 @@ const PLATS_CATEGORIES = {
   'noel/chapon':    { plat: 'chapon ou dinde rôtis', proteine: 'volaille', cuisson: 'roti', corps: 2, gras: 2, sousbois: 1, intensite: 2 },
   'noel/buche':     { plat: 'bûche et desserts', proteine: 'dessert', sucre: 2, corps: 2, intensite: 2, affinite_bulles: true },
 };
+// Accords classiques de terroir des boutons du questionnaire (29 nov. 2026, demande d'Alexandre :
+// « ce ne sont pas toujours les vins qui correspondent le plus, ex. accord régional »).
+// Un vin dont la région, l'appellation, le cépage ou le nom répond au motif gagne quelques points :
+// à structure égale, l'accord consacré (magret et Madiran, chèvre et Sancerre...) passe devant.
+// [couleur, motif, raison]
+const CLASSIQUES = {
+  'viande/agneau':  [['rouge', /m[ée]doc|pauillac|saint-julien|saint-est[èe]phe|margaux|pessac|graves|saint-[ée]milion|pomerol/i, 'l\'agneau et les rouges de Bordeaux, un accord classique']],
+  'viande/canard':  [['rouge', /madiran|cahors|saint-mont|marcillac|fronton|buzet|bergerac|sud-ouest/i, 'le canard et les rouges du Sud-Ouest, un accord de terroir']],
+  'volaille/canard':[['rouge', /madiran|cahors|saint-mont|marcillac|fronton|buzet|bergerac|sud-ouest/i, 'le canard et les rouges du Sud-Ouest, un accord de terroir']],
+  'viande/gibier':  [['rouge', /hermitage|c[ôo]te-r[ôo]tie|saint-joseph|cornas|ch[âa]teauneuf|gigondas|bourgogne|pomerol|madiran|bandol/i, 'un rouge de caractère, classique sur le gibier']],
+  'viande/veau':    [['rouge', /bourgogne|pinot noir|chinon|bourgueil|saumur|beaujolais/i, 'un rouge fin, classique sur le veau'],
+                     ['blanc', /bourgogne|chardonnay|jura|savenni[èe]res|vouvray/i, 'un blanc ample, classique sur le veau']],
+  'viande/porc':    [['rouge', /beaujolais|gamay|c[ôo]tes du rh[ôo]ne|touraine|anjou/i, 'un rouge gourmand, classique sur le porc'],
+                     ['blanc', /alsace|riesling|pinot gris|vouvray|chenin/i, 'un blanc d\'Alsace ou de chenin, classique sur le porc']],
+  'viande/blanche': [['rouge', /bourgogne|pinot noir|beaujolais|loire/i, 'un rouge fin, classique sur la viande blanche'],
+                     ['blanc', /bourgogne|chardonnay|alsace|jura/i, 'un blanc ample, classique sur la viande blanche']],
+  'volaille':       [['rouge', /bourgogne|pinot noir|beaujolais/i, 'la volaille et le pinot noir ou le gamay, un accord classique'],
+                     ['blanc', /bourgogne|chardonnay|jura|savoie/i, 'la volaille et un blanc de Bourgogne ou du Jura, un accord classique']],
+  'noel/chapon':    [['rouge', /bourgogne|pinot noir/i, 'le chapon et un rouge de Bourgogne, un classique des fêtes'],
+                     ['blanc', /bourgogne|chardonnay|jura/i, 'le chapon et un blanc de Bourgogne, un classique des fêtes']],
+  'poisson':        [['blanc', /chablis|sancerre|pouilly-fum|menetou|quincy|muscadet|picpoul|entre-deux-mers|graves|cassis/i, 'un blanc vif de Loire, de Chablis ou du Languedoc, classique sur le poisson']],
+  'poisson/sauce':  [['blanc', /bourgogne|chardonnay|meursault|pouilly-fuiss|saint-v[ée]ran|m[âa]con|savenni[èe]res|vouvray/i, 'un blanc ample de Bourgogne ou de chenin, classique sur le poisson en sauce']],
+  'fruits de mer':  [['blanc', /muscadet|gros plant|chablis|picpoul|entre-deux-mers|sancerre/i, 'Muscadet, Chablis ou Picpoul : les classiques des fruits de mer']],
+  'noel/huitres':   [['blanc', /muscadet|gros plant|chablis|picpoul|entre-deux-mers|sancerre/i, 'Muscadet, Chablis ou Picpoul : les classiques des huîtres']],
+  'noel/saumon':    [['blanc', /alsace|riesling|pinot gris|chablis|sancerre|pouilly-fum/i, 'un blanc vif d\'Alsace ou de Loire, classique sur le saumon fumé']],
+  'noel/stjacques': [['blanc', /bourgogne|chablis|chardonnay|meursault|pouilly-fuiss|savenni[èe]res/i, 'un blanc de Bourgogne, classique sur la Saint-Jacques']],
+  'noel/foiegras':  [['blanc', /sauternes|barsac|monbazillac|loupiac|cadillac|sainte-croix|jurançon|pacherenc|coteaux du layon|alsace/i, 'un moelleux du Sud-Ouest, de Loire ou d\'Alsace, classique sur le foie gras']],
+  'fromage/frais':  [['blanc', /sancerre|pouilly-fum|menetou|quincy|reuilly|touraine|valen[çc]ay|sauvignon/i, 'le chèvre et le sauvignon, un accord de terroir']],
+  'fromage/molle':  [['rouge', /bourgogne|pinot noir|beaujolais/i, 'un rouge fin de Bourgogne ou du Beaujolais, classique sur les pâtes molles'],
+                     ['bulles', /champagne/i, 'le champagne, classique sur le brie et le chaource']],
+  'fromage/plateau':[['blanc', /jura|arbois|savoie|bourgogne|chardonnay|alsace|pinot gris/i, 'un blanc sec qui a de la matière, polyvalent sur un plateau de fromages'],
+                     ['rouge', /bourgogne|pinot noir|beaujolais|gamay|chinon|bourgueil|saumur/i, 'un rouge léger et fruité, polyvalent sur un plateau de fromages']],
+  'fromage/bleu':   [['blanc', /sauternes|barsac|monbazillac|loupiac|cadillac|sainte-croix|jurançon|pacherenc|coteaux du layon/i, 'le roquefort et un liquoreux, un accord classique']],
+  'charcuterie':    [['rouge', /beaujolais|gamay|morgon|fleurie|brouilly|juli[ée]nas|chiroubles|c[ôo]tes du rh[ôo]ne|touraine/i, 'la charcuterie et un rouge gouleyant, l\'accord du bouchon lyonnais']],
+  'méditerranéen':  [['rosé', /provence|bandol|tavel|corse/i, 'un rosé de Provence, l\'accord du soleil'],
+                     ['rouge', /provence|bandol|languedoc|roussillon|rh[ôo]ne|corse/i, 'un rouge du Sud, l\'accord de la cuisine méditerranéenne'],
+                     ['blanc', /provence|cassis|languedoc|corse|picpoul/i, 'un blanc du Sud, l\'accord de la cuisine méditerranéenne']],
+  'asiatique':      [['blanc', /alsace|gewurz|riesling|pinot gris|vouvray|jurançon/i, 'les blancs d\'Alsace ou de chenin, classiques sur la cuisine asiatique']],
+  'barbecue':       [['rouge', /languedoc|roussillon|rh[ôo]ne|sud-ouest|madiran|cahors|corbi[èe]res|minervois/i, 'un rouge du Sud, classique sur les grillades'],
+                     ['rosé', /provence|tavel|languedoc/i, 'un rosé du Sud, classique sur les grillades']],
+};
 function platDepuisCategorie(pairing, detailId) {
-  const base = PLATS_CATEGORIES[pairing + '/' + detailId] || PLATS_CATEGORIES[pairing];
-  return base ? nettoyer(Object.assign({ present: true }, base)) : null;
+  const cle = PLATS_CATEGORIES[pairing + '/' + detailId] ? pairing + '/' + detailId : pairing;
+  const base = PLATS_CATEGORIES[cle];
+  if (!base) return null;
+  const d = nettoyer(Object.assign({ present: true }, base));
+  const classiques = CLASSIQUES[cle] || CLASSIQUES[pairing];
+  if (classiques) d.classiques = classiques;
+  return d;
 }
 
 // ── Goûts (apéritif, offrir) ────────────────────────────────────────────────
@@ -751,6 +806,11 @@ const APPELLATIONS_RENOM = {
   ],
 };
 const sansAccent = v => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+// Région ramenée à sa forme courte, pour comparer : « Vallée de la Loire » = « Loire »,
+// « Vallée du Rhône septentrionale » = « Rhône », « Languedoc-Roussillon » = « Languedoc »...
+const regionDe = w => sansAccent(w && w.region)
+  .replace(/^vallee (du|de la|de l') ?/, '').replace(/ (septentrionale|meridionale)$/, '')
+  .replace(/^languedoc-roussillon$/, 'languedoc').replace(/[^a-z]+/g, ' ').trim() || ('?' + (w && w.id));
 const RENOM = {
   grand: new Set(APPELLATIONS_RENOM.grand.map(sansAccent)),
   reconnu: new Set(APPELLATIONS_RENOM.reconnu.map(sansAccent)),
@@ -766,6 +826,12 @@ function notorieteAppellation(wine) {
   if (RENOM.reconnu.has(base)) return 1;
   return 0;
 }
+
+// Marque de distributeur ou premier prix, repérée sur le libellé de caisse (Super U : « ... U 75CL »,
+// « U SAV. », « PPX », « 1ERPRIX ») ou sur le nom (« U Saveurs »). Sert seulement à « offrir ».
+const MARQUE_DISTRIBUTEUR_CAISSE = /(^|[\s.\/])U($|[\s.\/])|\bU ?SAV|USAV|\bPPX\b|1ER ?PRIX|\bUBIO\b|PREMIER PRIX/;
+const marqueDistributeur = w => MARQUE_DISTRIBUTEUR_CAISSE.test(String(w.libelleCaisse || '').toUpperCase()) ||
+  /\bU Saveurs\b|premier prix/i.test(String(w.name || ''));
 
 function noterStyle(wine, gout, occasion) {
   const p = wine.profil || (wine.profil = profilerVin(wine));
@@ -910,6 +976,8 @@ function noterStyle(wine, gout, occasion) {
     if (renom) add(poids[renom], renom === 2 ? 'une appellation de grand renom, idéale à offrir' : 'une appellation reconnue');
     if (p.source === 'appellation' || p.source === 'manuel') add(4, null);
     if (p.oxydatif && gout === 'inconnu') add(-10, null);
+    // Cadeau : une marque de distributeur ou un premier prix passe après un vin de domaine (29 nov. 2026)
+    if (marqueDistributeur(wine)) add(-12, null);
   }
   return { score: Math.round(s), plus, moins };
 }
@@ -1103,8 +1171,13 @@ function candidatsGuides(wines, demande) {
   const ref = ouvert ? null : budget.min + (budget.max - budget.min) * position;
   const span = ouvert ? 1 : Math.max(1, budget.max - budget.min);
   const bonusCom = bonusStrategie(commercial, notes.map(n => n.wine));
+  // Rotation (29 nov. 2026) : entre vins presque à égalité, un petit tirage au sort (moins de
+  // REGLAGES.rotation points) change l'ordre d'une recherche à l'autre ; le rayon est mieux
+  // exploré, et un vin nettement mieux accordé passe toujours devant.
+  const alea = new Map();
+  const rotation = n => { if (!alea.has(n.wine.id)) alea.set(n.wine.id, Math.random() * (demande.rotation != null ? demande.rotation : REGLAGES.rotation)); return alea.get(n.wine.id); };
   const val = n => n.score + (featuredSet.has(n.wine.id) ? 8 : 0) + ((compromis && n.wine.type === compromis.couleur) ? 30 : 0) +
-    (ref === null ? 0 : Math.max(0, 1 - Math.abs(n.wine.price - ref) / span) * 8) + bonusCom(n.wine);
+    (ref === null ? 0 : Math.max(0, 1 - Math.abs(n.wine.price - ref) / span) * 8) + bonusCom(n.wine) + rotation(n);
   notes.sort((a, b) => val(b) - val(a));
 
   let retenus = vivier(notes, compromis ? compromis.couleur : null).slice(0, 14);
@@ -1119,6 +1192,25 @@ function candidatsGuides(wines, demande) {
     if (b) { belle = b.wine; if (!retenus.includes(b)) retenus.push(b); }
     const hautes = notes.filter(n => n.wine.price >= budget.min + (hi - budget.min) * 0.75 && n.wine.price <= hi && n.score >= REGLAGES.seuilCompatible);
     if (hautes.length && !retenus.some(n => hautes.includes(n))) retenus.push([...hautes].sort((x, y) => y.score - x.score)[0]);
+  }
+
+  // Diversité de style (29 nov. 2026, demande d'Alexandre : « un blanc avec accord asiatique, il
+  // faudrait aussi proposer un sec parmi les moelleux ») : quand le plat se prête aux deux styles
+  // (sucré-salé, épicé, foie gras, bleu) et que le client n'a pas demandé de douceur précise,
+  // le vivier contient le meilleur vin sec ET le meilleur vin avec de la douceur, et les 3 vins
+  // proposés doivent comporter au moins un de chaque (voir stylesVaries dans selectionGuidee).
+  let stylesVaries = false;
+  const plat = demande.plat;
+  if (occasion === 'repas' && plat && plat.sucrosite_demandee == null && plat.proteine !== 'dessert' &&
+      (plat.sucre === 1 || plat.affinite_moelleux)) {
+    const douceur = n => ((n.wine.profil || profilerVin(n.wine)).sucrosite || 0) >= 1;
+    const bons = notes.filter(n => n.score >= REGLAGES.seuilAcceptable);
+    const sec = bons.find(n => !douceur(n)), doux = bons.find(douceur);
+    if (sec && doux) {
+      stylesVaries = true;
+      if (!retenus.some(n => !douceur(n))) retenus.push(sec);
+      if (!retenus.some(douceur)) retenus.push(doux);
+    }
   }
 
   // Filet de sécurité : jamais moins de 3 vins. Si la tranche est trop pauvre pour ce plat,
@@ -1203,7 +1295,12 @@ function candidatsGuides(wines, demande) {
     }
   }
   const sousBudget = plancher < budget.min && retenus.some(n => n.wine.price < budget.min);
-  return { candidats: retenus.map(n => n.wine), notes: new Map(notes.map(n => [n.wine.id, n])), decouverte, compromis, horsBudget, sousBudget, belle };
+  // Le filet de sécurité a pu remplacer le vivier : la diversité de style ne vaut que si les deux styles y sont
+  if (stylesVaries) {
+    const douceur = w => ((w.profil || profilerVin(w)).sucrosite || 0) >= 1;
+    stylesVaries = retenus.some(n => douceur(n.wine)) && retenus.some(n => !douceur(n.wine));
+  }
+  return { candidats: retenus.map(n => n.wine), notes: new Map(notes.map(n => [n.wine.id, n])), decouverte, compromis, horsBudget, sousBudget, belle, stylesVaries };
 }
 
 
@@ -1429,6 +1526,16 @@ async function selectionGuidee(body, bracket, featuredSet, res, env) {
   }
   if (c.decouverte) console.log('✨ Découverte possible:', c.decouverte.name, '(' + c.decouverte.type + ')');
 
+  // Diversité de style : au moins un vin sec et un vin avec de la douceur parmi les 3
+  const avecDouceur = w => ((w.profil || profilerVin(w)).sucrosite || 0) >= 1;
+  const stylesOk = ws => !c.stylesVaries || (ws.some(avecDouceur) && ws.some(w => !avecDouceur(w)));
+  if (c.stylesVaries) contexte += ' Ce plat se prête aux deux styles : parmi les 3 vins, retiens AU MOINS UN vin sec et AU MOINS UN vin avec de la douceur (demi-sec ou moelleux), pour laisser le choix au client.';
+  // Diversité des régions (29 nov. 2026) : jamais 3 vins de la même région quand la liste en offre d'autres
+  // (hors compromis de couleur et cuisine, où la liste est déjà contrainte)
+  const regionsVariees = !c.compromis && occasion !== 'cuisiner' && new Set(candidates.map(regionDe)).size >= 2;
+  const regionsOk = ws => !regionsVariees || new Set(ws.map(regionDe)).size >= 2;
+  if (regionsVariees) contexte += ' Les 3 vins ne doivent PAS venir tous de la même région : au moins deux régions différentes.';
+
   // Repli sans IA : les 3 mieux notés, présentés à prix croissants
   // (compromis : les vins de la couleur demandée, puis le meilleur accord d'une autre couleur en découverte)
   let fallbackWines = candidates.slice(0, 3);
@@ -1438,6 +1545,17 @@ async function selectionGuidee(body, bracket, featuredSet, res, env) {
       .sort((a, b) => c.notes.get(b.id).score - c.notes.get(a.id).score);
     fallbackAutre = autres[0] || null;
     fallbackWines = candidates.filter(w => w.type === c.compromis.couleur).slice(0, nbGardes).concat(autres.slice(0, 3 - nbGardes));
+  } else if (fallbackWines.length === 3 && !stylesOk(fallbackWines)) {
+    // Les 3 premiers sont du même style : le troisième cède sa place au meilleur vin de l'autre style
+    const manque = fallbackWines.every(avecDouceur) ? (w => !avecDouceur(w)) : avecDouceur;
+    const autre = candidates.find(w => manque(w) && !fallbackWines.includes(w));
+    if (autre) fallbackWines = fallbackWines.slice(0, 2).concat(autre);
+  }
+  if (!nbGardes && fallbackWines.length === 3 && !regionsOk(fallbackWines)) {
+    // Même région pour les 3 : le troisième cède sa place au meilleur vin d'une autre région (même style s'il le faut)
+    const autre = candidates.find(w => !fallbackWines.includes(w) && regionDe(w) !== regionDe(fallbackWines[0]) &&
+      stylesOk(fallbackWines.slice(0, 2).concat(w)));
+    if (autre) fallbackWines = fallbackWines.slice(0, 2).concat(autre);
   }
   fallbackWines.sort((a, b) => a.price - b.price);
   const fallbackIds = fallbackWines.map(w => w.id);
@@ -1457,8 +1575,29 @@ async function selectionGuidee(body, bracket, featuredSet, res, env) {
     const r = n && (n.plus.find(x => !generiques.includes(x)) || n.plus[0]);
     return r ? r.charAt(0).toUpperCase() + r.slice(1) : null;
   };
+  // Trois raisons différentes (29 nov. 2026 : « Sa douceur répond au sucré-salé » deux fois) :
+  // une raison déjà donnée à un autre vin est remplacée par une autre raison du moteur propre à
+  // ce vin, sinon par ce qui le distingue (cépage et région), sinon par ses notes de dégustation.
+  const normRaison = t => sansAccent(t).replace(/[^a-z0-9]+/g, ' ').trim();
+  const distinguer = (ids, raisons) => {
+    const vues = new Set();
+    ids.forEach(id => {
+      const t = raisons[id];
+      if (t && !vues.has(normRaison(t))) { vues.add(normRaison(t)); return; }
+      const n = c.notes.get(id), w = WINES_CATALOG.find(x => x.id === id) || {};
+      const propres = (n ? n.plus : []).map(r => r.charAt(0).toUpperCase() + r.slice(1));
+      const cepage = w.grape ? String(w.grape).split(',')[0].trim() : '';
+      const alt = propres.find(r => !vues.has(normRaison(r)) && !RAISON_CREUSE.test(r)) ||
+        (cepage && w.region ? cepage + ', ' + w.region + ' : ' + String(w.tastingNotes || 'un autre profil').toLowerCase() : null) ||
+        (w.tastingNotes ? String(w.tastingNotes) : null);
+      if (alt && !vues.has(normRaison(alt))) { raisons[id] = alt; vues.add(normRaison(alt)); }
+      else if (t) delete raisons[id];   // l'écran affiche alors les notes de dégustation
+    });
+    return raisons;
+  };
   const fallbackReasons = {};
   fallbackWines.forEach(w => { const r = raisonMoteur(w.id); if (r) fallbackReasons[w.id] = r; });
+  distinguer(fallbackIds, fallbackReasons);
   // Libellé de pertinence de chaque vin proposé (voir niveauAccord)
   const niveaux = ids => {
     const out = {};
@@ -1487,7 +1626,7 @@ async function selectionGuidee(body, bracket, featuredSet, res, env) {
     (occasion !== 'cuisiner' ? 'Varie les prix dans la tranche : idéalement un vin au cœur de la tranche, un dans le haut de la tranche, et une belle affaire' +
       (c.belle ? ' (le vin marqué [BELLE AFFAIRE] : le meilleur accord à prix doux, qui fait souvent une bonne "valeur_sure")' : ' (un excellent accord à prix doux)') +
       ', sans jamais sacrifier l\'accord pour autant.\n' : '') +
-    'Pour chaque vin, une raison courte (12 mots maximum), en français simple, sans jamais parler de note ni de score. ' +
+    'Pour chaque vin, une raison courte (12 mots maximum), en français simple, sans jamais parler de note ni de score, et DIFFÉRENTE pour chacun des 3 vins (ce qui distingue ce vin des deux autres). ' +
     'Elle dit concrètement pourquoi CE vin convient à la demande (accord avec le plat, arômes, fraîcheur, tanins, corps, cépage), ' +
     'jamais pourquoi il a son rôle (le rôle est affiché à part). N\'emploie jamais « original », « originale », « atypique », « rare », ' +
     '« méconnu », « insolite », « surprenant » ni « inattendu », et ne présente jamais une appellation classique (Pouilly-Fumé, Sancerre, Chablis…) comme inhabituelle.\n' +
@@ -1533,6 +1672,9 @@ async function selectionGuidee(body, bracket, featuredSet, res, env) {
       const byId = new Map(candidates.map(w => [w.id, w]));
       if (p.ids.filter(id => byId.get(id).type === c.compromis.couleur).length !== nbGardes) return false;
     }
+    // Diversité de style demandée : sinon, nouvelle demande avec la consigne de correction
+    if (!stylesOk(p.ids.map(id => candidates.find(w => w.id === id)))) return false;
+    if (!regionsOk(p.ids.map(id => candidates.find(w => w.id === id)))) return false;
     return true;
   };
 
@@ -1542,7 +1684,9 @@ async function selectionGuidee(body, bracket, featuredSet, res, env) {
       console.warn('⚠️  Parcours guidé : réponse non conforme → retry correctif');
       parsed = await askOnce('\n\n>>> CORRECTION : choisis STRICTEMENT 3 IDs parmi la liste ci-dessus, et assigne les 3 rôles ' +
         '"valeur_sure"/"coup_de_coeur"/"decouverte" chacun une seule fois, dans le champ "roles".' +
-        (nbGardes ? ' Retiens EXACTEMENT ' + nbGardes + ' ' + (nbGardes > 1 ? PLURIEL[c.compromis.couleur] : c.compromis.couleur) + ' de la liste, comme demandé par le client.' : '') + ' <<<');
+        (nbGardes ? ' Retiens EXACTEMENT ' + nbGardes + ' ' + (nbGardes > 1 ? PLURIEL[c.compromis.couleur] : c.compromis.couleur) + ' de la liste, comme demandé par le client.' : '') +
+        (c.stylesVaries ? ' Retiens au moins UN vin sec et au moins UN vin avec de la douceur (demi-sec ou moelleux).' : '') +
+        (regionsVariees ? ' Les 3 vins ne doivent pas venir tous de la même région.' : '') + ' <<<');
     }
     if (!validate(parsed)) {
       console.warn('⚠️  Parcours guidé toujours non conforme → sélection automatique');
@@ -1568,6 +1712,7 @@ async function selectionGuidee(body, bracket, featuredSet, res, env) {
       console.warn('⚠️  Raison creuse remplacée (' + k + ') : « ' + t + ' »' + (r ? ' → « ' + r + ' »' : ''));
       if (r) reasons[k] = r;
     });
+    distinguer(parsed.ids, reasons);
     let message = (typeof parsed.message === 'string' && parsed.message.trim()) ? sansIds(parsed.message).slice(0, 220) : messageInfo;
     // Budget ou douceur : message écrit par le serveur à partir des vrais prix et profils
     // (l'IA s'y trompait : vin sec présenté comme demi-sec, prix « hors budget » qui ne l'était pas).
