@@ -233,6 +233,15 @@ function noterVin(wine, d) {
     if (creme && p.tanins === 3) add(-12, 'tanins fermes durs sur la crème');
     if (creme && p.tanins === 1) add(4, 'tanins souples compatibles avec la sauce');
     if (d.proteine === 'volaille' && p.tanins === 1) add(8, 'rouge souple sur volaille');
+    // Veau (29/11/2026) : chair fine et peu grasse ; rouges souples ou à tanins fins et frais (pinot noir,
+    // gamay, cabernet franc de Loire) ; les rouges tanniques ou puissants l'écrasent.
+    if (d.proteine === 'veau') {
+      if (p.tanins === 1) add(10, 'rouge souple qui respecte la finesse du veau');
+      else if (p.tanins === 2 && p.fraicheur === 3) add(6, 'tanins fins et fraîcheur sur le veau');
+      if (p.fraicheur === 3) add(6, 'fraîcheur qui allège la viande blanche');
+      if (p.tanins === 3) add(-14, 'tanins trop fermes pour la chair délicate du veau');
+      if (p.corps === 3) add(-6, 'rouge trop puissant pour le veau');
+    }
     if (d.proteine === 'volaille' && ['roti', 'grille'].includes(d.cuisson) && p.tanins <= 2 && p.fruit === 1) add(6, 'tanins mesurés et fruit frais sur la volaille rôtie');
     if (['grille', 'roti'].includes(d.cuisson) && p.boise >= 1) add(4, 'élevage qui répond au rôti/grillé');
     if (['mijote', 'gratine'].includes(d.cuisson) && p.fruit >= 2) add(5, 'fruit mûr pour un plat mijoté');
