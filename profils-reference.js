@@ -124,7 +124,7 @@ const BLANC = {
   // Bordeaux / Sud-Ouest
   'entre deux mers': [1,3,1,1,2,1,0], 'bordeaux': [1,3,1,1,2,1,0], 'graves': [2,2,2,2,2,2,1],
   'pessac leognan': [2,3,3,2,2,2,2], 'sauternes': [3,2,3,3,3,1,1,3], 'barsac': [3,2,3,3,3,1,1,3],
-  'loupiac': [2,2,2,3,2,1,0,2], 'cadillac': [2,2,2,3,2,1,0,2], 'monbazillac': [3,2,3,3,2,1,0,3],
+  'loupiac': [2,2,2,3,2,1,0,2], 'sainte croix du mont': [2,2,2,3,2,1,0,2], 'cadillac': [2,2,2,3,2,1,0,2], 'monbazillac': [3,2,3,3,2,1,0,3],
   'bergerac': [1,2,1,1,2,1,0], 'cotes de gascogne': [1,3,2,1,2,1,0], 'gaillac': [1,2,2,1,2,1,0],
   'jurancon sec': [2,3,3,2,3,1,0], 'jurancon': [2,3,3,3,3,1,0,2], 'pacherenc': [2,3,3,3,3,1,0,2],
   // Bourgogne

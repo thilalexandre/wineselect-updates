@@ -83,6 +83,11 @@ WINES.forEach(w=>{ w.budget = budgetForPrice(w.price); });
 const nomVin = w => !w ? '' : w.cuvee ? String(w.cuvee) : w.domaine ? String(w.domaine) : w.name;
 const surtitreVin = w => !(w && w.cuvee) ? '' : w.domaine ? String(w.domaine) : (w.appellation ? String(w.appellation) : '');
 const detailsVin = w => [(w.cuvee || w.domaine) && !(w.cuvee && !w.domaine) ? w.appellation : null, w.millesime, w.region, w.grape].filter(Boolean).join(' · ');
+// Origine, mise en évidence sur les résultats et la fiche (29 nov. 2026, demande d'Alexandre) :
+// la région, puis l'appellation quand elle dit autre chose que la région.
+const origineVin = w => !w ? '' : [w.region, w.appellation && String(w.appellation).toLowerCase() !== String(w.region || '').toLowerCase() ? w.appellation : null].filter(Boolean).join(' · ');
+// Détails quand l'origine est déjà affichée à part : millésime et cépage.
+const detailsSansOrigine = w => !w ? '' : [w.millesime, w.grape].filter(Boolean).join(' · ');
 function libelleVin(w) {
   if (!w) return '';
   if (!w.domaine && !w.cuvee) return w.millesime ? w.name + ' ' + w.millesime : w.name;
@@ -127,12 +132,26 @@ function PhotoVin({wine, h}) {
 }
 
 // Emplacement en rayon (ex. « Allée 12 · Étagère 3 »), affiché seulement s'il est renseigné.
+// Au frais (29 nov. 2026) : un vin rangé au meuble réfrigéré, ou rangé en rayon ET au frais
+// (emplacement suivi de « | Aussi au frais », écrit dans le back office), le dit en clair.
+const lireEmplacement = w => {
+  const [lieu, ...suite] = String((w && w.emplacement) || '').split('|').map(s => s.trim());
+  const auFrais = /r[ée]frig[ée]r|au frais/i.test(lieu);
+  return { lieu, auFrais, aussiAuFrais: !auFrais && suite.some(s => /frais/i.test(s)) };
+};
+const IconeFlocon = ({size}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#3E6FA6" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/></svg>;
 function EmplacementVin({wine, grand}) {
   if (!wine.emplacement) return null;
+  const e = lireEmplacement(wine);
+  const pastille = {display:'inline-flex', alignItems:'center', gap:8, alignSelf:'flex-start', padding:grand?'9px 14px':'6px 11px', borderRadius:10, color:'#2a1215', fontSize:grand?14:12, fontWeight:500, lineHeight:1.3};
   return (
-    <div style={{display:'inline-flex', alignItems:'center', gap:8, alignSelf:'flex-start', padding:grand?'9px 14px':'6px 11px', background:'#f3ece0', borderRadius:10, color:'#2a1215', fontSize:grand?14:12, fontWeight:500, lineHeight:1.3}}>
-      <svg width={grand?18:15} height={grand?18:15} viewBox="0 0 24 24" fill="none" stroke="#5e1622" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
-      <span>{'En rayon : ' + wine.emplacement}</span>
+    <div style={{display:'flex', flexWrap:'wrap', gap:8, alignSelf:'flex-start'}}>
+      <div style={{...pastille, background:e.auFrais ? '#e8f0f8' : '#f3ece0'}}>
+        {e.auFrais ? <IconeFlocon size={grand?18:15}/> :
+          <svg width={grand?18:15} height={grand?18:15} viewBox="0 0 24 24" fill="none" stroke="#5e1622" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>}
+        <span>{e.auFrais ? 'Au frais : ' + e.lieu : /^rayon/i.test(e.lieu) ? e.lieu : 'En rayon : ' + e.lieu}</span>
+      </div>
+      {e.aussiAuFrais && <div style={{...pastille, background:'#e8f0f8'}}><IconeFlocon size={grand?18:15}/><span>Aussi disponible au frais</span></div>}
     </div>
   );
 }
@@ -285,13 +304,29 @@ const COULEURS_VIN = {
   'bulles': {teinte:'#9c8a5c', fond:'#f3efe3', libelle:'Effervescent'},
 };
 const couleurVin = w => COULEURS_VIN[w && w.type] || null;
+// Couleur et style en toutes lettres (29 nov. 2026) : un blanc dit toujours s'il est sec,
+// demi-sec, moelleux ou liquoreux ; les autres couleurs ne le précisent que s'ils sont sucrés.
+// La sucrosité vient du profil du vin (PROFILS_VINS, calculé par le serveur d'après la fiche).
+const LIBELLES_SUCROSITE = {
+  'blanc':  ['Blanc sec', 'Blanc demi-sec', 'Blanc moelleux', 'Blanc liquoreux'],
+  'rosé':   [null, 'Rosé demi-sec', 'Rosé doux', 'Rosé doux'],
+  'rouge':  [null, null, 'Rouge doux', 'Rouge doux'],
+  'bulles': [null, 'Effervescent demi-sec', 'Effervescent doux', 'Effervescent doux'],
+};
+function libelleStyle(w) {
+  const c = couleurVin(w);
+  if (!c) return '';
+  const p = PROFILS_VINS[w.id];
+  const l = p ? (LIBELLES_SUCROSITE[w.type] || [])[Math.max(0, Math.min(3, p.sucrosite || 0))] : null;
+  return l || c.libelle;
+}
 function PastilleCouleur({wine, petit}) {
   const c = couleurVin(wine);
   if (!c) return null;
   return (
     <span style={{display:'inline-flex', alignItems:'center', gap:7, alignSelf:'flex-start', padding:petit?'3px 10px':'5px 12px', borderRadius:999, background:c.fond, border:'1px solid ' + c.teinte, color:'#2a1215', fontFamily:'Montserrat,sans-serif', fontSize:petit?10:11, fontWeight:600, letterSpacing:'.14em', textTransform:'uppercase', lineHeight:1.2}}>
       <span style={{width:petit?9:11, height:petit?9:11, borderRadius:'50%', background:c.teinte, flexShrink:0}}/>
-      {c.libelle}
+      {libelleStyle(wine)}
     </span>
   );
 }
@@ -1164,42 +1199,60 @@ function WineCard({wine, compact=false, onClick}) {
   );
 }
 
-// ── MODAL ─────────────────────────────────────────────────────────────────────
-function WineModal({wine, onClose}) {
-  if (!wine) return null;
+// ── FICHE D'UN VIN ────────────────────────────────────────────────────────────
+// Une seule fiche, la même partout (29 nov. 2026) : résultats de la sélection guidée,
+// conversation et choix mystère. Habillage de l'accueil en tablette debout : carte crème
+// à liseré or, nom en Cormorant, origine en évidence, style (sec, moelleux...) en toutes
+// lettres, repères en tuiles, où le trouver (et s'il est aussi au frais).
+function FicheVin({wine, role, onClose, enPage}) {
   const I = C_IVOIRE;
   const sans = {fontFamily:'Montserrat,sans-serif'};
-  const lignes = [['Cépage', wine.grape], ['Prix', wine.price + ' €']]
-    .concat(wine.accord ? [['Pour votre recherche', wine.accord]] : []);
+  const c = couleurVin(wine) || {};
+  const repere = [role || ROLE_LABELS[wine.aiRole], wine.accord].filter(Boolean).join(' · ');
+  const tuiles = [['Style', libelleStyle(wine)], ['Cépage', wine.grape], ['Millésime', wine.millesime], ['Prix', String(wine.price).replace('.', ',') + ' €']].filter(t => t[1]);
+  const titre = t => <div style={capsIv(11, I.gold, {letterSpacing:'.22em', fontWeight:600, marginBottom:8})}>{t}</div>;
   return (
-    <div style={{position:'fixed', inset:0, background:'rgba(42,18,21,.45)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:300, padding:16, backdropFilter:'blur(3px)'}} onClick={onClose}>
-      <div style={{...sans, background:I.cream, borderRadius:24, border:'1px solid ' + I.bord, padding:'30px 28px 26px', maxWidth:440, width:'100%', maxHeight:'calc(var(--ecran, 100vh) * .88)', overflowY:'auto', boxShadow:'0 30px 70px rgba(42,18,21,.22)'}} onClick={e=>e.stopPropagation()}>
-        <div style={{textAlign:'center'}}>
-          <div style={{display:'flex', justifyContent:'center', marginBottom:14}}><PhotoVin wine={wine} h={wine.photo ? 280 : 140}/></div>
-          <div style={{display:'flex', justifyContent:'center', marginBottom:10}}><PastilleCouleur wine={wine}/></div>
-          {wine.accord &&<div style={capsIv(10, I.gold, {letterSpacing:'.2em', fontWeight:600, marginBottom:8})}>{wine.accord}</div>}
-          {surtitreVin(wine) && <div style={{fontSize:14, color:I.muted, marginBottom:4}}>{surtitreVin(wine)}</div>}
-          <div style={{...serif, fontSize:30, color:I.ink, fontWeight:500, lineHeight:1.1}}>{nomVin(wine)}</div>
-          <div style={{fontSize:14, color:I.muted, marginTop:6, lineHeight:1.5}}>{detailsVin(wine)}</div>
-        </div>
-        <GoldLine/>
-        {lignes.map(([k,v]) =>
-          <div key={k} style={{display:'flex', justifyContent:'space-between', gap:16, fontSize:15, marginBottom:10, alignItems:'baseline'}}>
-            <span style={{color:I.muted}}>{k}</span>
-            <span style={{color:I.ink, fontWeight:500, textAlign:'right'}}>{v}</span>
+    <div style={{...sans, width:'100%', background:'#fffdf8', border:'1.5px solid #c9a96a', borderRadius:28, padding:'16px 16px 22px', textAlign:'left', boxShadow:enPage ? '0 26px 50px -32px rgba(94,22,34,.5)' : '0 30px 70px rgba(42,18,21,.25)'}}>
+      {/* Photo sur un fond teinté de la couleur du vin */}
+      <div style={{height:300, borderRadius:20, background:c.fond || I.soft, display:'flex', alignItems:'center', justifyContent:'center'}}>
+        <PhotoVin wine={wine} h={270}/>
+      </div>
+      <div style={{padding:'22px 8px 0', textAlign:'center'}}>
+        {repere && <div style={capsIv(12, I.gold, {letterSpacing:'.24em', fontWeight:600, marginBottom:10})}>{repere}</div>}
+        {surtitreVin(wine) && <div style={{fontSize:15, color:I.muted, marginBottom:4}}>{surtitreVin(wine)}</div>}
+        <div style={{...serif, fontSize:40, fontWeight:500, color:I.wine, lineHeight:1.04}}>{nomVin(wine)}</div>
+        {origineVin(wine) && <div style={{...serif, fontSize:23, fontWeight:600, color:I.ink, marginTop:8, lineHeight:1.2}}>{origineVin(wine)}</div>}
+        <Separateur I={I} marge="18px auto 18px"/>
+      </div>
+      <div style={{display:'grid', gridTemplateColumns:'repeat(2, minmax(0, 1fr))', gap:10}}>
+        {tuiles.map(([k, v]) => (
+          <div key={k} style={{background:I.bg, border:'1px solid ' + I.bord, borderRadius:16, padding:'12px 14px', textAlign:'center'}}>
+            <div style={capsIv(10, I.muted, {letterSpacing:'.2em', fontWeight:600, marginBottom:5})}>{k}</div>
+            <div style={{...serif, fontSize:k === 'Prix' ? 30 : 21, fontWeight:600, color:k === 'Prix' ? I.wine : I.ink, lineHeight:1.15, display:'flex', alignItems:'center', justifyContent:'center', gap:8}}>
+              {k === 'Style' && c.teinte && <span style={{width:11, height:11, borderRadius:'50%', background:c.teinte, flexShrink:0}}/>}
+              {v}
+            </div>
           </div>
-        )}
-        {wine.emplacement && <div style={{marginTop:6}}><EmplacementVin wine={wine} grand={true}/></div>}
-        {wine.tastingNotes && (
-          <>
-            <GoldLine/>
-            <div style={capsIv(10, I.muted, {letterSpacing:'.2em', fontWeight:600, marginBottom:8})}>En bouche</div>
-            <p style={{color:I.body, fontSize:15, lineHeight:1.6, margin:0}}>{wine.tastingNotes}</p>
-          </>
-        )}
-        <div style={{display:'flex', gap:10, marginTop:24}}>
-          <button onClick={onClose} style={{...sans, flex:1, minHeight:52, background:'transparent', color:I.wine, border:'1px solid ' + I.bord2, borderRadius:999, cursor:'pointer', ...serif, fontSize:20, fontWeight:600}}>Fermer</button>
+        ))}
+      </div>
+      {wine.aiReason && <div style={{marginTop:20}}>{titre('Pourquoi ce vin')}<p style={{margin:0, color:I.body, fontSize:16, lineHeight:1.6}}>{wine.aiReason}</p></div>}
+      {wine.tastingNotes && <div style={{marginTop:20}}>{titre('En bouche')}<p style={{margin:0, color:I.body, fontSize:16, lineHeight:1.6}}>{wine.tastingNotes}</p></div>}
+      {wine.emplacement && (
+        <div style={{marginTop:20, background:I.soft, borderRadius:18, padding:'14px 16px 16px'}}>
+          {titre('Où le trouver')}
+          <EmplacementVin wine={wine} grand={true}/>
         </div>
+      )}
+      {onClose && <button onClick={onClose} className="ws-tap" style={{width:'100%', marginTop:22, minHeight:64, background:I.wine, color:'#fbf4e8', border:'none', borderRadius:999, cursor:'pointer', ...serif, fontSize:24, fontWeight:600}}>Fermer</button>}
+    </div>
+  );
+}
+function WineModal({wine, role, onClose}) {
+  if (!wine) return null;
+  return (
+    <div style={{position:'fixed', inset:0, background:'rgba(42,18,21,.45)', display:'flex', alignItems:'flex-start', justifyContent:'center', zIndex:300, padding:'24px 16px', overflowY:'auto', backdropFilter:'blur(3px)'}} onClick={onClose}>
+      <div style={{width:'100%', maxWidth:560, margin:'auto 0'}} onClick={e=>e.stopPropagation()}>
+        <FicheVin wine={wine} role={role} onClose={onClose}/>
       </div>
     </div>
   );
@@ -2224,8 +2277,9 @@ function Results({results, setView, setResults, setOccupe}) {
             <div>
               {surtitreVin(hero) && <div style={{fontSize:15, color:IV.gold, marginBottom:6}}>{surtitreVin(hero)}</div>}
               <h2 style={{...serif, margin:0, fontSize:'clamp(1.8rem,5vw,2.5rem)', fontWeight:600, lineHeight:1.04, color:IV.ink}}>{nomVin(hero)}</h2>
+              {origineVin(hero) && <div style={{...serif, fontSize:23, fontWeight:600, color:IV.wine, lineHeight:1.2, marginTop:8}}>{origineVin(hero)}</div>}
             </div>
-            <div style={{fontSize:15, color:IV.muted, lineHeight:1.5}}>{detailsVin(hero)}</div>
+            {detailsSansOrigine(hero) && <div style={{fontSize:15, color:IV.muted, lineHeight:1.5}}>{detailsSansOrigine(hero)}</div>}
             <div style={{height:1, background:IV.line}}/>
             {(hero.aiReason || hero.tastingNotes) && <p style={{margin:0, fontSize:16, lineHeight:1.55, color:'#3f2a26'}}>{hero.aiReason || hero.tastingNotes}</p>}
             <EmplacementVin wine={hero} grand={true}/>
@@ -2253,8 +2307,9 @@ function Results({results, setView, setResults, setOccupe}) {
                 <div>
                   {surtitreVin(w) && <div style={{fontSize:13, color:IV.gold, marginBottom:5}}>{surtitreVin(w)}</div>}
                   <h3 style={{...serif, margin:0, fontSize:24, fontWeight:600, lineHeight:1.08, color:IV.ink}}>{nomVin(w)}</h3>
+                  {origineVin(w) && <div style={{...serif, fontSize:19, fontWeight:600, color:IV.wine, lineHeight:1.2, marginTop:6}}>{origineVin(w)}</div>}
                 </div>
-                <div style={{fontSize:13, color:IV.muted, lineHeight:1.5}}>{detailsVin(w)}</div>
+                {detailsSansOrigine(w) && <div style={{fontSize:13, color:IV.muted, lineHeight:1.5}}>{detailsSansOrigine(w)}</div>}
                 {(w.aiReason || w.tastingNotes) && <p style={{margin:0, fontSize:13, lineHeight:1.6, color:IV.body}}>{w.aiReason || w.tastingNotes}</p>}
                 <EmplacementVin wine={w}/>
                 <div style={{marginTop:'auto', display:'flex', alignItems:'baseline', justifyContent:'space-between', paddingTop:6}}>
@@ -2314,7 +2369,7 @@ function Mystery({setView}) {
   return (
     <div style={{minHeight:'var(--ecran, 100vh)', background:'transparent', color:I.ink}}>
       <Header title="Choix mystère" onBack={()=>setView('home')}/>
-      <div style={{...sans, textAlign:'center', padding:'clamp(40px,8vh,72px) 24px 120px', maxWidth:520, margin:'0 auto'}}>
+      <div style={{...sans, textAlign:'center', padding:'clamp(40px,8vh,72px) 24px 120px', maxWidth:580, margin:'0 auto'}}>
         {!wine ? (
           <>
             <div style={{width:132, height:132, margin:'0 auto 26px', borderRadius:'50%', padding:4, background:'linear-gradient(145deg, #ecd5a2, #b08d4f 55%, #8a6a2e)', boxShadow:'0 22px 40px -18px rgba(94,22,34,.45)', animation:'float 4s ease-in-out infinite'}}>
@@ -2333,11 +2388,8 @@ function Mystery({setView}) {
             <div style={capsIv(11, I.gold, {letterSpacing:'.3em', fontWeight:600})}>Le sommelier a tiré</div>
             <h2 style={{...serif, fontSize:'clamp(2rem,6vw,2.6rem)', fontWeight:500, color:I.wine, margin:'10px 0 0'}}>Votre vin du moment</h2>
             <Losange/>
-            <div style={{display:'flex', justifyContent:'center', marginBottom:20}}>
-              <WineCard wine={wine}/>
-            </div>
-            <div style={{fontSize:13, color:I.muted, marginBottom:18}}>Touchez la carte pour la retourner</div>
-            {wine.emplacement && <div style={{display:'flex', justifyContent:'center', marginBottom:20}}><EmplacementVin wine={wine} grand={true}/></div>}
+            {/* La même fiche que partout ailleurs (29 nov. 2026), à la place de la carte à retourner */}
+            <div style={{margin:'0 auto 22px', maxWidth:560}}><FicheVin wine={wine} enPage={true}/></div>
             <div style={{display:'flex', gap:10, justifyContent:'center', flexWrap:'wrap'}}>
               <button onClick={reveal} style={{...sans, minHeight:52, padding:'0 26px', background:'transparent', color:I.wine, border:'1px solid ' + I.bord2, borderRadius:999, ...serif, fontSize:20, fontWeight:600, cursor:'pointer'}}>Une autre suggestion</button>
             </div>
@@ -2420,8 +2472,9 @@ function Chat({setView, setOccupe}) {
                             <PastilleCouleur wine={w} petit={true}/>
                           </div>
                           {surtitreVin(w) && <div style={{fontSize:13, color:I.muted, marginBottom:2}}>{surtitreVin(w)}</div>}
-                          <div style={{...serif, fontSize:22, fontWeight:600, color:I.ink, lineHeight:1.15}}>{nomVin(w)}{w.millesime && !detailsVin(w).includes(String(w.millesime)) ? ' ' + w.millesime : ''}</div>
-                          <div style={{...sans, fontSize:13, color:I.muted, marginTop:4, lineHeight:1.5}}>{detailsVin(w)}</div>
+                          <div style={{...serif, fontSize:22, fontWeight:600, color:I.ink, lineHeight:1.15}}>{nomVin(w)}</div>
+                          {origineVin(w) && <div style={{...serif, fontSize:18, fontWeight:600, color:I.wine, marginTop:3, lineHeight:1.2}}>{origineVin(w)}</div>}
+                          {detailsSansOrigine(w) && <div style={{...sans, fontSize:13, color:I.muted, marginTop:4, lineHeight:1.5}}>{detailsSansOrigine(w)}</div>}
                         </div>
                         <div style={{...serif, fontSize:26, fontWeight:600, color:I.wine, flexShrink:0}}>{w.price + ' €'}</div>
                       </div>

@@ -296,12 +296,27 @@ const formatVoulu = (demande, w) => {
 // Vins proposables : en stock, en 75 cl ; avec une demande de format, ceux de ce format
 // (complétés par des 75 cl s'il y en a moins de 3, pour toujours proposer 3 vins).
 function vinsProposables(catalogue, demande) {
-  const stock = vinsEnStock(catalogue);
+  const stock = sansDoublons(vinsEnStock(catalogue));
   const standard = stock.filter(formatStandard);
   const base = standard.length >= 3 ? standard : stock;
   if (!demande) return base;
   const voulus = stock.filter(w => formatVoulu(demande, w));
   return voulus.length >= 3 ? voulus : voulus.concat(base.filter(w => !voulus.includes(w)));
+}
+// Doublons (29 nov. 2026, Super U) : un même vin peut exister sous deux codes-barres
+// (deux millésimes, bouteille avec ou sans étui). Même couleur, même contenance et même
+// nom affiché (millésime mis à part) = un seul vin proposable : celui qui a le plus de stock (à égalité, le
+// premier du catalogue). Ainsi, le client ne voit jamais deux fois le même vin parmi ses trois.
+// Le millésime n'entre pas dans la clé : deux millésimes d'une même référence sont un seul vin.
+const cleDoublon = w => [w.type, contenanceCl(w), String(libelleVin(Object.assign({}, w, { millesime: null })) || w.id).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()].join('|');
+function sansDoublons(vins) {
+  const garde = new Map();
+  for (const w of vins) {
+    const k = cleDoublon(w), deja = garde.get(k);
+    if (!deja || (Number(w.stock) || 0) > (Number(deja.stock) || 0)) garde.set(k, w);
+  }
+  const uniques = vins.filter(w => garde.get(cleDoublon(w)) === w);
+  return uniques.length >= 3 ? uniques : vins;
 }
 // Sélection guidée : le seul format demandable est celui du chat hors connexion
 // (serveur.js, chatHorsLigne), qui la réutilise. L'écran n'en envoie jamais.
