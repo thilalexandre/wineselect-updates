@@ -169,7 +169,7 @@ function EnteteIvoire({onBack, droite}) {
   return (
     <div style={{display:'flex', alignItems:'center', justifyContent:'space-between', padding:'22px 24px 18px', borderBottom:'1px solid ' + I.bord}}>
       {onBack ? (
-        <button onClick={onBack} style={{display:'flex', alignItems:'center', gap:8, minHeight:46, padding:'0 18px 0 12px', background:'transparent', border:'1px solid ' + I.bord2, borderRadius:999, color:I.ink, fontSize:13, letterSpacing:'.04em', cursor:'pointer', fontFamily:'Montserrat,sans-serif'}}>
+        <button onClick={onBack} style={{display:'flex', alignItems:'center', gap:8, minHeight:46, padding:'0 18px 0 12px', background:'transparent', border:'1px solid ' + I.bord2, borderRadius:999, color:I.ink, ...serif, fontSize:19, fontWeight:600, cursor:'pointer'}}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
           Retour
         </button>
@@ -1013,7 +1013,7 @@ function Header({title, subtitle, onBack, right}) {
     <div style={{background:'transparent', borderBottom:'1px solid ' + I.bord, flexShrink:0}}>
       <div style={{display:'flex', alignItems:'center', justifyContent:'space-between', gap:12, padding:'20px 24px 16px'}}>
         {onBack ? (
-          <button onClick={onBack} style={{display:'flex', alignItems:'center', gap:8, minHeight:46, padding:'0 18px 0 12px', background:'transparent', border:'1px solid ' + I.bord2, borderRadius:999, color:I.ink, fontSize:13, letterSpacing:'.04em', cursor:'pointer', fontFamily:'Montserrat,sans-serif', flexShrink:0}}>
+          <button onClick={onBack} style={{display:'flex', alignItems:'center', gap:8, minHeight:46, padding:'0 18px 0 12px', background:'transparent', border:'1px solid ' + I.bord2, borderRadius:999, color:I.ink, ...serif, fontSize:19, fontWeight:600, cursor:'pointer', flexShrink:0}}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
             Retour
           </button>
@@ -1070,7 +1070,7 @@ function WineCard({wine, compact=false, onClick}) {
 
           {/* Ligne type */}
           <div style={{display:'flex', alignItems:'center', justifyContent:'space-between', padding:compact?'7px 9px 0':'9px 12px 0'}}>
-            <span style={{fontSize:compact?8:9, fontWeight:700, color:typeInfo.color, textTransform:'uppercase', letterSpacing:'.12em'}}>{wine.type}</span>
+            <span style={{fontSize:compact?8:9, fontWeight:600, color:typeInfo.color, textTransform:'uppercase', letterSpacing:'.12em'}}>{wine.type}</span>
           </div>
 
           {/* Scène bouteille */}
@@ -1085,7 +1085,7 @@ function WineCard({wine, compact=false, onClick}) {
           {/* Infos */}
           <div style={{padding:compact?'7px 9px 0':'9px 12px 0', textAlign:'center'}}>
             <div style={{...serif, fontSize:compact?12:14, fontWeight:700, color:C.wine, lineHeight:1.15, textWrap:'balance'}}>{nomVin(wine)}</div>
-            {!compact && <div style={{fontSize:9, color:C.light, fontWeight:600, letterSpacing:'.05em', textTransform:'uppercase', marginTop:2}}>{wine.appellation}</div>}
+            {!compact && <div style={{fontSize:10, color:C.light, marginTop:2}}>{wine.appellation}</div>}
             <div style={{fontSize:compact?8.5:9.5, color:C.muted, marginTop:1}}>{wine.region}</div>
           </div>
 
@@ -1093,7 +1093,7 @@ function WineCard({wine, compact=false, onClick}) {
           <div style={{marginTop:'auto', display:'flex', alignItems:'flex-end', justifyContent:'space-between', padding:compact?'6px 9px 8px':'8px 12px 10px'}}>
             <span style={{...serif, fontSize:compact?17:21, fontWeight:700, color:C.wine, lineHeight:1}}>{wine.price + ' €'}</span>
             <div style={{textAlign:'right'}}>
-              {wine.accord && <div style={{fontSize:compact?8:9, color:C.gold2, fontWeight:600, letterSpacing:'.02em'}}>{wine.accord}</div>}
+              {wine.accord && <div style={{fontSize:compact?8:9, color:C.gold2}}>{wine.accord}</div>}
             </div>
           </div>
         </div>
@@ -1114,7 +1114,7 @@ function WineCard({wine, compact=false, onClick}) {
 
           {/* En-tête : type */}
           <div style={{display:'flex', alignItems:'center', justifyContent:'space-between', padding:compact?'6px 9px 0':'8px 12px 0'}}>
-            <span style={{fontSize:compact?7.5:8.5, fontWeight:700, color:rarity.dot, textTransform:'uppercase', letterSpacing:'.14em'}}>{wine.type}</span>
+            <span style={{fontSize:compact?7.5:8.5, fontWeight:600, color:rarity.dot, textTransform:'uppercase', letterSpacing:'.14em'}}>{wine.type}</span>
           </div>
 
           {/* Nom + origine */}
@@ -1127,21 +1127,21 @@ function WineCard({wine, compact=false, onClick}) {
 
           {/* Cépage */}
           <div style={{textAlign:'center', marginBottom:compact?4:6}}>
-            <div style={{fontSize:compact?6.5:7.5, fontWeight:700, color:rarity.dot, textTransform:'uppercase', letterSpacing:'.2em', marginBottom:3}}>Cépage</div>
+            <div style={{fontSize:compact?6.5:7.5, fontWeight:600, color:rarity.dot, textTransform:'uppercase', letterSpacing:'.2em', marginBottom:3}}>Cépage</div>
             <div style={{display:'inline-block', maxWidth:'90%', background:'rgba(253,248,240,.08)', border:'1px solid rgba(253,248,240,.16)', borderRadius:50, padding:compact?'2px 8px':'3px 11px', fontSize:compact?8:9, color:'#f3e8d5', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis'}}>{wine.grape}</div>
           </div>
 
           {/* En bouche — le goût, expliqué simplement */}
           {!compact && (
             <div style={{textAlign:'center', padding:'0 13px', marginBottom:6}}>
-              <div style={{fontSize:7.5, fontWeight:700, color:rarity.dot, textTransform:'uppercase', letterSpacing:'.2em', marginBottom:3}}>En bouche</div>
-              <div style={{fontSize:8.5, color:'rgba(253,248,240,.88)', fontStyle:'italic', lineHeight:1.55}}>« {wine.tastingNotes} »</div>
+              <div style={{fontSize:7.5, fontWeight:600, color:rarity.dot, textTransform:'uppercase', letterSpacing:'.2em', marginBottom:3}}>En bouche</div>
+              <div style={{fontSize:8.5, color:'rgba(253,248,240,.88)', lineHeight:1.55}}>« {wine.tastingNotes} »</div>
             </div>
           )}
 
           {/* Accords — avec quoi le boire */}
           <div style={{textAlign:'center', padding:compact?'0 7px':'0 10px'}}>
-            <div style={{fontSize:compact?6.5:7.5, fontWeight:700, color:rarity.dot, textTransform:'uppercase', letterSpacing:'.2em', marginBottom:3}}>À servir avec</div>
+            <div style={{fontSize:compact?6.5:7.5, fontWeight:600, color:rarity.dot, textTransform:'uppercase', letterSpacing:'.2em', marginBottom:3}}>À servir avec</div>
             <div style={{display:'flex', flexWrap:'wrap', gap:3, justifyContent:'center'}}>
               {(wine.pairings||[]).slice(0,compact?3:4).map(p=>{
                 const po=PAIRINGS.find(x=>x.id===p);
@@ -1155,7 +1155,7 @@ function WineCard({wine, compact=false, onClick}) {
             <div style={{height:1, background:`linear-gradient(90deg,transparent,${rarity.dot},transparent)`, marginBottom:compact?5:7, opacity:.85}}/>
             <div style={{display:'flex', justifyContent:'space-between', alignItems:'flex-end', marginBottom:0}}>
               <span style={{...serif, fontSize:compact?15:19, fontWeight:700, color:'#fdf8f0', lineHeight:1}}>{wine.price}€</span>
-              {wine.accord && <div style={{fontSize:compact?8:9, color:rarity.dot, fontWeight:700}}>{wine.accord}</div>}
+              {wine.accord && <div style={{fontSize:compact?8:9, color:rarity.dot}}>{wine.accord}</div>}
             </div>
           </div>
         </div>
@@ -2326,7 +2326,7 @@ function Mystery({setView}) {
             <h2 style={{...serif, fontSize:'clamp(2.4rem,7vw,3.2rem)', fontWeight:500, color:I.wine, margin:'10px 0 0', lineHeight:1.05}}>Choix mystère</h2>
             <Losange/>
             <p style={{color:I.body, margin:'0 auto 34px', lineHeight:1.7, fontSize:16, maxWidth:400}}>Un vin de notre rayon, tiré au sort entre 8 et 30 €, pour sortir de vos habitudes.</p>
-            <button onClick={reveal} className="ws-tap" style={{...sans, position:'relative', overflow:'hidden', minHeight:60, padding:'0 44px', background:'linear-gradient(135deg, #7a2232, #5e1622 55%, #4a0f1a)', color:I.bg, border:'none', borderRadius:999, fontSize:16, fontWeight:500, letterSpacing:'.03em', cursor:'pointer', boxShadow:'0 18px 34px -14px rgba(94,22,34,.6), inset 0 0 0 1px rgba(216,189,132,.22)'}}><span className="ws-reflet"/><span style={{position:'relative'}}>Révéler le vin</span></button>
+            <button onClick={reveal} className="ws-tap" style={{...sans, position:'relative', overflow:'hidden', minHeight:60, padding:'0 44px', background:'linear-gradient(135deg, #7a2232, #5e1622 55%, #4a0f1a)', color:I.bg, border:'none', borderRadius:999, ...serif, fontSize:23, fontWeight:600, cursor:'pointer', boxShadow:'0 18px 34px -14px rgba(94,22,34,.6), inset 0 0 0 1px rgba(216,189,132,.22)'}}><span className="ws-reflet"/><span style={{position:'relative'}}>Révéler le vin</span></button>
           </>
         ) : (
           <div>
@@ -2339,7 +2339,7 @@ function Mystery({setView}) {
             <div style={{fontSize:13, color:I.muted, marginBottom:18}}>Touchez la carte pour la retourner</div>
             {wine.emplacement && <div style={{display:'flex', justifyContent:'center', marginBottom:20}}><EmplacementVin wine={wine} grand={true}/></div>}
             <div style={{display:'flex', gap:10, justifyContent:'center', flexWrap:'wrap'}}>
-              <button onClick={reveal} style={{...sans, minHeight:52, padding:'0 26px', background:'transparent', color:I.wine, border:'1px solid ' + I.bord2, borderRadius:999, fontSize:14, cursor:'pointer'}}>Une autre suggestion</button>
+              <button onClick={reveal} style={{...sans, minHeight:52, padding:'0 26px', background:'transparent', color:I.wine, border:'1px solid ' + I.bord2, borderRadius:999, ...serif, fontSize:20, fontWeight:600, cursor:'pointer'}}>Une autre suggestion</button>
             </div>
           </div>
         )}
@@ -2419,7 +2419,7 @@ function Chat({setView, setOccupe}) {
                             <div style={capsIv(10, I.gold, {letterSpacing:'.18em', fontWeight:600})}>{labels[wi]||''}</div>
                             <PastilleCouleur wine={w} petit={true}/>
                           </div>
-                          {surtitreVin(w) && <div style={capsIv(10, I.muted, {letterSpacing:'.14em', marginBottom:2})}>{surtitreVin(w)}</div>}
+                          {surtitreVin(w) && <div style={{fontSize:13, color:I.muted, marginBottom:2}}>{surtitreVin(w)}</div>}
                           <div style={{...serif, fontSize:22, fontWeight:600, color:I.ink, lineHeight:1.15}}>{nomVin(w)}{w.millesime && !detailsVin(w).includes(String(w.millesime)) ? ' ' + w.millesime : ''}</div>
                           <div style={{...sans, fontSize:13, color:I.muted, marginTop:4, lineHeight:1.5}}>{detailsVin(w)}</div>
                         </div>
@@ -2440,7 +2440,7 @@ function Chat({setView, setOccupe}) {
             <div className="ws-cascade" style={{display:'flex', flexWrap:'wrap', gap:10, marginTop:2}}>
               {suggestions.map(s=>(
                 <button key={s} onClick={()=>send(s)} className="ws-tap"
-                  style={{...sans, minHeight:48, padding:'0 18px', background:'rgba(255,255,255,.6)', boxShadow:'0 6px 14px -10px rgba(94,22,34,.35)', border:'1px solid ' + I.bord2, borderRadius:999, color:I.ink, fontSize:14, cursor:'pointer'}}>{s}</button>
+                  style={{...sans, minHeight:48, padding:'0 18px', background:'rgba(255,255,255,.6)', boxShadow:'0 6px 14px -10px rgba(94,22,34,.35)', border:'1px solid ' + I.bord2, borderRadius:999, color:I.ink, ...serif, fontSize:19, fontWeight:600, cursor:'pointer'}}>{s}</button>
               ))}
             </div>
           )}
@@ -2450,7 +2450,7 @@ function Chat({setView, setOccupe}) {
               <span style={{display:'flex', gap:5}}>
                 {[0,1,2].map(k=><span key={k} style={{width:7, height:7, borderRadius:'50%', background:I.wine, animation:'pointIv 1.4s ease-in-out ' + (k*0.2) + 's infinite'}}/>)}
               </span>
-              <span style={{...serif, fontStyle:'italic', fontSize:18, color:I.muted}}>Le sommelier réfléchit…</span>
+              <span style={{...serif, fontSize:19, fontWeight:600, color:I.muted}}>Le sommelier réfléchit…</span>
             </div>
           )}
           <div ref={bottomRef}/>
@@ -2460,9 +2460,9 @@ function Chat({setView, setOccupe}) {
       {(mic==='listening'||mic==='speaking'||erreurMicro) && (
         <div style={{...sans, textAlign:'center', fontSize:14, padding:'10px 16px', color:I.wine, flexShrink:0, background:I.soft, borderTop:'1px solid ' + I.bord}}>
           {mic==='listening'
-            ? <span>{transcript ? <b style={{fontWeight:600}}>{transcript}</b> : 'Je vous écoute… votre question part dès que vous vous arrêtez'}</span>
+            ? <span>{transcript ? <span style={{color:I.ink}}>{transcript}</span> : 'Je vous écoute… votre question part dès que vous vous arrêtez'}</span>
             : mic!=='speaking' ? <span>{erreurMicro}</span>
-            : <span>Le sommelier parle… <button onClick={()=>{speechSynthesis.cancel();}} style={{...sans, marginLeft:10, minHeight:36, background:'transparent', border:'1px solid ' + I.bord2, borderRadius:999, padding:'0 14px', fontSize:12, cursor:'pointer', color:I.wine}}>Arrêter</button></span>}
+            : <span>Le sommelier parle… <button onClick={()=>{speechSynthesis.cancel();}} style={{...sans, marginLeft:10, minHeight:36, background:'transparent', border:'1px solid ' + I.bord2, borderRadius:999, padding:'0 14px', ...serif, fontSize:17, fontWeight:600, cursor:'pointer', color:I.wine}}>Arrêter</button></span>}
         </div>
       )}
 
@@ -2506,7 +2506,7 @@ function AgeGate({onConfirm}) {
       <div style={capsIv(11, I.gold, {letterSpacing:'.34em', fontWeight:600, marginBottom:14})}>Cave &amp; Sélection</div>
       <div style={{...serif, fontSize:'clamp(3rem,10vw,4.4rem)', fontWeight:500, color:I.wine, lineHeight:.95, letterSpacing:'-.02em'}}>WineSelect</div>
       <Separateur I={I} marge={fetes ? '22px auto 0' : '22px auto 40px'}/>
-      {fetes && <p style={{...serif, fontStyle:'italic', fontSize:22, color:I.body, margin:'16px 0 34px', position:'relative', zIndex:1}}>Le sommelier de vos fêtes</p>}
+      {fetes && <p style={{...serif, fontSize:23, color:I.body, margin:'16px 0 34px', position:'relative', zIndex:1}}>Le sommelier de vos fêtes</p>}
       <div className="ws-carte" style={{maxWidth:440, width:'100%', background:'linear-gradient(180deg, #ffffff, #fffaf2)', border:'1px solid #eadcc3', borderRadius:26, padding:'36px 30px', position:'relative', zIndex:1}}>
         {refused ? (
           <div>
