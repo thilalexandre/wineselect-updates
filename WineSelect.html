@@ -18,8 +18,14 @@
 // est agrandi d'un seul bloc (x1 à x1,5) pour occuper la place disponible.
 // --ecran = hauteur visible, à utiliser à la place de 100vh (que l'agrandissement fausse).
 (function () {
+  // Portrait (tablette debout, 29/11/2026) : la largeur limite l'agrandissement ; la colonne
+  // de l'écran (560 px + marges) est agrandie jusqu'à toucher les bords, et la classe
+  // ws-portrait permet aux écrans d'occuper la hauteur.
   function ajuster() {
-    var z = Math.max(1, Math.min(1.5, window.innerWidth / 720, window.innerHeight / 700));
+    var w = window.innerWidth, h = window.innerHeight, portrait = h > w * 1.15;
+    var z = portrait ? Math.max(1, Math.min(1.5, w / 640))
+      : Math.max(1, Math.min(1.5, w / 720, h / 700));
+    document.documentElement.classList.toggle('ws-portrait', portrait);
     document.documentElement.style.zoom = z;
     document.documentElement.style.setProperty('--ecran', (window.innerHeight / z) + 'px');
   }
@@ -180,7 +186,7 @@ function EnteteIvoire({onBack, droite}) {
 // poisson bleu, fruits de mer turquoise, dessert cassis, méditerranéen olive, asiatique indigo,
 // Noël vert sapin.
 const PAIRING_COLORS = {
-  viande:'#B33A3A', charcuterie:'#C4577A', barbecue:'#6E4630',
+  viande:'#B33A3A', 'viande blanche':'#C98B5E', charcuterie:'#C4577A', barbecue:'#6E4630',
   volaille:'#D6832B', fromage:'#C9A227',
   poisson:'#3E6FA6', 'fruits de mer':'#2A8F8F',
   'apéritif':'#D45C87', dessert:'#8A3F7A',
@@ -325,8 +331,14 @@ const BUDGETS=[
   {id:'15-25',label:'15 – 25€',    desc:'Belles découvertes'},
   {id:'25+',  label:'25€ et plus', desc:'Grands moments'},
 ];
+// « Viande blanche » (29/11/2026) : tuile de l'écran seulement. Le moteur et le catalogue ne connaissent que
+// « viande » : l'écran envoie viande + porc ou veau (profils viande/porc et viande/veau dans accords.js).
+const pairingMoteur = p => p === 'viande blanche' ? 'viande' : p;
+// « Peu importe » sur la viande blanche : profil viande/blanche (sinon le moteur raisonnerait comme pour du bœuf)
+const detailMoteur = (p, d) => d ? d.id : (p === 'viande blanche' ? 'blanche' : null);
 const PAIRINGS=[
-  {id:'viande',        label:'Viande'},
+  {id:'viande',        label:'Viande rouge'},
+  {id:'viande blanche', label:'Viande blanche'},
   {id:'volaille',      label:'Volaille'},
   {id:'poisson',       label:'Poisson'},
   {id:'fruits de mer', label:'Fruits de mer'},
@@ -341,7 +353,7 @@ const PAIRINGS=[
 // Photos culinaires des accords et du Menu de Noël (Unsplash, licence libre ; auteurs dans
 // vendor/accords/CREDITS.txt). Servies par la borne : fonctionnent sans Internet.
 const PHOTOS_ACCORDS = {
-  viande:'viande', volaille:'volaille', poisson:'poisson', 'fruits de mer':'fruits-de-mer', fromage:'fromage',
+  viande:'viande', 'viande blanche':'viande-blanche', volaille:'volaille', poisson:'poisson', 'fruits de mer':'fruits-de-mer', fromage:'fromage',
   charcuterie:'charcuterie', dessert:'dessert', 'méditerranéen':'mediterraneen', asiatique:'asiatique',
   barbecue:'barbecue', noel:'noel',
   huitres:'huitres', saumon:'saumon', foiegras:'foiegras', stjacques:'stjacques', chapon:'chapon', buche:'buche',
@@ -356,17 +368,32 @@ const PTY = {
 // Précision optionnelle proposée après le choix de l'accord, uniquement
 // pour les catégories où la nuance change vraiment le conseil. Toujours
 // complétée par un bouton "Peu importe" (géré directement dans Selection).
+// Question posée pour chaque catégorie (29/11/2026) : elle doit correspondre aux réponses proposées
+// (sortes de viande ou de fromage, cuisson du poisson…) ; repère : libellé de l'étape (« Étape 2 sur 4 · … »)
+const QUESTION_DETAIL = {
+  viande:          {titre:'Quelle viande rouge ?',             repere:'Votre viande'},
+  'viande blanche':{titre:'Quelle viande blanche ?',           repere:'Votre viande'},
+  volaille:        {titre:'Quelle volaille ?',                 repere:'Votre volaille'},
+  poisson:         {titre:'Comment est-il préparé ?',          repere:'Préparation'},
+  'fruits de mer': {titre:'Crus ou cuits ?',                   repere:'Préparation'},
+  fromage:         {titre:'Quel fromage ?',                    repere:'Votre fromage'},
+};
 const PAIRING_DETAILS = {
+  // Viande rouge : le canard y est (29/11/2026) ; porc et veau passent en viande blanche
   viande: [
     {id:'boeuf', label:'Bœuf (steak, entrecôte, bourguignon...)'},
     {id:'agneau', label:'Agneau / mouton (gigot, côtelettes...)'},
-    {id:'porcveau', label:'Porc / veau'},
+    {id:'canard', label:'Canard (magret, confit)'},
     {id:'gibier', label:'Gibier (sanglier, chevreuil...)'},
   ],
+  'viande blanche': [
+    {id:'porc', label:'Porc (rôti, filet mignon...)'},
+    {id:'veau', label:'Veau (blanquette, escalope...)'},
+  ],
+  // Sorte de volaille seulement (29/11/2026) ; les anciens choix grillee / sauce / canard restent connus du moteur d'accords
   volaille: [
-    {id:'grillee', label:'Grillée / rôtie (poulet, dinde...)'},
-    {id:'sauce', label:'En sauce / mijotée (coq au vin...)'},
-    {id:'canard', label:'Canard (magret, confit)'},
+    {id:'poulet', label:'Poulet'},
+    {id:'dinde', label:'Dinde'},
   ],
   poisson: [
     {id:'cru', label:'Cru (sushi, carpaccio)'},
@@ -1151,7 +1178,7 @@ function WineModal({wine, onClose}) {
           <div style={{display:'flex', justifyContent:'center', marginBottom:14}}><PhotoVin wine={wine} h={wine.photo ? 280 : 140}/></div>
           <div style={{display:'flex', justifyContent:'center', marginBottom:10}}><PastilleCouleur wine={wine}/></div>
           {wine.accord &&<div style={capsIv(10, I.gold, {letterSpacing:'.2em', fontWeight:600, marginBottom:8})}>{wine.accord}</div>}
-          {surtitreVin(wine) && <div style={capsIv(11, I.muted, {letterSpacing:'.16em', marginBottom:4})}>{surtitreVin(wine)}</div>}
+          {surtitreVin(wine) && <div style={{fontSize:14, color:I.muted, marginBottom:4}}>{surtitreVin(wine)}</div>}
           <div style={{...serif, fontSize:30, color:I.ink, fontWeight:500, lineHeight:1.1}}>{nomVin(wine)}</div>
           <div style={{fontSize:14, color:I.muted, marginTop:6, lineHeight:1.5}}>{detailsVin(wine)}</div>
         </div>
@@ -1167,11 +1194,11 @@ function WineModal({wine, onClose}) {
           <>
             <GoldLine/>
             <div style={capsIv(10, I.muted, {letterSpacing:'.2em', fontWeight:600, marginBottom:8})}>En bouche</div>
-            <p style={{...serif, fontStyle:'italic', color:I.body, fontSize:19, lineHeight:1.55, margin:0}}>{wine.tastingNotes}</p>
+            <p style={{color:I.body, fontSize:15, lineHeight:1.6, margin:0}}>{wine.tastingNotes}</p>
           </>
         )}
         <div style={{display:'flex', gap:10, marginTop:24}}>
-          <button onClick={onClose} style={{...sans, flex:1, minHeight:52, background:'transparent', color:I.wine, border:'1px solid ' + I.bord2, borderRadius:999, cursor:'pointer', fontSize:14}}>Fermer</button>
+          <button onClick={onClose} style={{...sans, flex:1, minHeight:52, background:'transparent', color:I.wine, border:'1px solid ' + I.bord2, borderRadius:999, cursor:'pointer', ...serif, fontSize:20, fontWeight:600}}>Fermer</button>
         </div>
       </div>
     </div>
@@ -1186,71 +1213,108 @@ function Home({setView, ouvrirFetes}) {
   const survol = (e, on) => { e.currentTarget.style.borderColor = on ? C.wine : C.bord; };
   const secondaires = [
     {v:'chat', label:'Parler au sommelier', sub:'Décrivez votre plat, posez votre question', fond:'radial-gradient(circle at 35% 30%, #ffffff, #f6e2e5 78%)',
-     icone: <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke={C.wine} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 8.5C5 6.6 6.6 5 8.5 5h15C25.4 5 27 6.6 27 8.5v10c0 1.9-1.6 3.5-3.5 3.5H14l-6 5v-5h0.5C6.6 22 5 20.4 5 18.5z"/><path d="M11 12h10M11 16h6"/></svg>},
+     icone: <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke={C.wine} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 8.5C5 6.6 6.6 5 8.5 5h15C25.4 5 27 6.6 27 8.5v10c0 1.9-1.6 3.5-3.5 3.5H14l-6 5v-5h0.5C6.6 22 5 20.4 5 18.5z"/><path d="M11 12h10M11 16h6"/></svg>,
+     iconeOr: <svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke={C.gold} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 8.5C5 6.6 6.6 5 8.5 5h15C25.4 5 27 6.6 27 8.5v10c0 1.9-1.6 3.5-3.5 3.5H14l-6 5v-5h0.5C6.6 22 5 20.4 5 18.5z"/><path d="M11 12h10M11 16h6"/></svg>},
     {v:'mystery', label:'Choix mystère', sub:'Laissez-vous surprendre', fond:'radial-gradient(circle at 35% 30%, #ffffff, #f9ecd2 78%)',
-     icone: <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke={C.wine} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 4l2.6 6.4L25 13l-6.4 2.6L16 22l-2.6-6.4L7 13l6.4-2.6z"/><path d="M25 21l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/></svg>},
+     icone: <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke={C.wine} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 4l2.6 6.4L25 13l-6.4 2.6L16 22l-2.6-6.4L7 13l6.4-2.6z"/><path d="M25 21l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/></svg>,
+     iconeOr: <svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke={C.gold} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 4l2.6 6.4L25 13l-6.4 2.6L16 22l-2.6-6.4L7 13l6.4-2.6z"/><path d="M25 21l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/></svg>},
   ];
 
   const fetes = themeFetes();
+  // Tablette debout : l'accueil est centré dans la hauteur (au lieu d'un grand vide en bas)
+  const portrait = usePortrait();
   return (
-    <div className="ws-entree" style={{minHeight:'var(--ecran, 100vh)', background:'transparent', color:C.ink, display:'flex', flexDirection:'column', paddingBottom:40, position:'relative'}}>
+    <div className="ws-entree" style={{minHeight:'var(--ecran, 100vh)', background:'transparent', color:C.ink, display:'flex', flexDirection:'column', justifyContent:portrait ? 'center' : 'flex-start', paddingBottom:portrait ? 90 : 40, position:'relative'}}>
       {/* Signature */}
       <div style={{textAlign:'center', padding:(fetes ? 'clamp(20px, calc(var(--ecran, 100vh) * .035), 56px)' : 'clamp(32px, calc(var(--ecran, 100vh) * .07), 96px)') + ' 24px 0', position:'relative', zIndex:1}}>
         <div style={capsIv(11, C.gold, {letterSpacing:'.34em', fontWeight:600, marginBottom:14})}>Cave &amp; Sélection</div>
         {/* Appui long (3 s) sur le logo : écran de dépannage, pour l'installateur. */}
         <h1 {...appuiLong(() => setView('depannage'))} style={{...serif, margin:0, fontSize:'clamp(3.4rem,11vw,5rem)', fontWeight:500, lineHeight:.95, letterSpacing:'-.02em', color:C.wine, userSelect:'none', WebkitUserSelect:'none', WebkitTouchCallout:'none'}}>WineSelect</h1>
         <Separateur I={C} marge={fetes ? '14px auto 0' : '20px auto 0'}/>
-        <p style={{...serif, fontStyle:'italic', fontSize:22, color:C.body, margin:fetes ? '12px 0 0' : '18px 0 0'}}>{fetes ? 'Le sommelier de vos fêtes' : 'Le sommelier de votre magasin'}</p>
+        <p style={{...serif, fontSize:23, color:C.body, margin:fetes ? '12px 0 0' : '18px 0 0'}}>{fetes ? 'Le sommelier de vos fêtes' : 'Le sommelier de votre magasin'}</p>
       </div>
 
-      {/* Action principale */}
-      <div style={{width:'100%', maxWidth:560, margin:'0 auto', padding:(fetes ? 'clamp(18px, calc(var(--ecran, 100vh) * .03), 40px)' : 'clamp(28px, calc(var(--ecran, 100vh) * .05), 64px)') + ' 24px 0', position:'relative', zIndex:1}}>
-        <button onClick={()=>setView('selection')}
-          className="ws-tap" style={{position:'relative', overflow:'hidden', width:'100%', textAlign:'left', display:'flex', alignItems:'center', gap:20, padding:'30px 28px', background:'linear-gradient(135deg, #7a2232 0%, #5e1622 46%, #440e19 100%)', border:'none', borderRadius:22, cursor:'pointer', boxShadow:'0 26px 50px -20px rgba(94,22,34,.6), 0 8px 18px -10px rgba(68,14,25,.35), inset 0 0 0 1px rgba(216,189,132,.25), inset 0 1px 0 rgba(255,230,200,.12)', fontFamily:'Montserrat,sans-serif'}}
-          onMouseEnter={e=>{e.currentTarget.style.transform='translateY(-2px)';}} onMouseLeave={e=>{e.currentTarget.style.transform='translateY(0)';}}>
-          <span className="ws-reflet"/>
-          <div style={{flex:1, position:'relative'}}>
-            <div style={capsIv(11, '#d8bd84', {letterSpacing:'.24em', fontWeight:600, marginBottom:12})}>Sélection guidée</div>
-            <div style={{...serif, fontSize:'clamp(1.9rem,6vw,2.4rem)', fontWeight:500, color:C.bg, lineHeight:1.05, marginBottom:10}}>Trouver mon vin idéal</div>
-            <div style={{fontSize:14, color:'rgba(250,246,238,.75)', lineHeight:1.6}}>3 ou 4 questions, 3 vins choisis pour vous.</div>
-          </div>
-          <div style={{position:'relative', flexShrink:0, width:60, height:60, borderRadius:'50%', background:'linear-gradient(145deg, #ecd5a2, #b08d4f)', boxShadow:'0 8px 18px -6px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.5)', display:'flex', alignItems:'center', justifyContent:'center', color:'#4a0f1a'}}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-          </div>
-        </button>
-
-        {/* Pendant les fêtes : raccourci vers le Menu de Noël du parcours guidé */}
-        {fetes && (
-          <button onClick={ouvrirFetes} className="ws-carte ws-tap"
-            style={{width:'100%', textAlign:'left', display:'flex', alignItems:'center', gap:18, marginTop:12, padding:'16px 22px', background:C.cream, border:'1px solid #d9c49a', borderRadius:18, cursor:'pointer', fontFamily:'Montserrat,sans-serif', boxShadow:'0 10px 26px rgba(63,107,78,.08)'}}>
-            <div style={{flexShrink:0, width:54, height:54, borderRadius:'50%', background:'rgba(63,107,78,.08)', display:'flex', alignItems:'center', justifyContent:'center'}}>
-              <PairingIcon id="noel" color={VERT_SAPIN} size={30}/>
-            </div>
-            <div style={{flex:1}}>
-              <div style={capsIv(10.5, VERT_SAPIN, {letterSpacing:'.24em', fontWeight:600, marginBottom:6})}>Menu des fêtes</div>
-              <div style={{...serif, fontSize:24, fontWeight:600, color:C.ink, lineHeight:1.1, marginBottom:4}}>Quel vin pour votre repas de fêtes ?</div>
-              <div style={{fontSize:13, color:C.muted, lineHeight:1.5}}>Huîtres, foie gras, chapon, bûche…</div>
-            </div>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={VERT_SAPIN} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{flexShrink:0}}><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-          </button>
-        )}
-
-        {/* Deux entrées secondaires */}
-        <div style={{display:'grid', gridTemplateColumns:'repeat(2, minmax(0, 1fr))', gap:fetes ? 12 : 14, marginTop:fetes ? 12 : 14}}>
-          {secondaires.map(item => (
-            <button key={item.v} onClick={()=>setView(item.v)} className="ws-carte ws-tap"
-              style={{textAlign:'left', display:'flex', flexDirection:'column', gap:fetes ? 8 : 12, padding:fetes ? '16px 20px' : '22px 20px', minHeight:fetes ? 112 : 140, background:C.cream, border:'1px solid ' + C.bord, borderRadius:18, cursor:'pointer', fontFamily:'Montserrat,sans-serif', transition:'border-color .3s'}}
-              onMouseEnter={e=>survol(e,true)} onMouseLeave={e=>survol(e,false)}>
-              <Pastille fond={item.fond}>{item.icone}</Pastille>
-              <div>
-                <div style={{...serif, fontSize:22, fontWeight:600, color:C.ink, lineHeight:1.1, marginBottom:5}}>{item.label}</div>
-                <div style={{fontSize:13, color:C.muted, lineHeight:1.5}}>{item.sub}</div>
+      {portrait ? (
+        // Tablette debout (29/11/2026) : la sélection guidée en grande carte crème à liseré or (photo des quatre verres
+        // encadrée, gros bouton bordeaux « Commencer »), les autres entrées en tuiles égales dessous.
+        <div style={{width:'100%', maxWidth:600, margin:'0 auto', padding:'30px 24px 0', position:'relative', zIndex:1}}>
+          <button onClick={()=>setView('selection')} className="ws-tap"
+            style={{width:'100%', display:'block', textAlign:'center', padding:'16px 16px 28px', background:'#fffdf8', border:'1.5px solid #c9a96a', borderRadius:28, cursor:'pointer', boxShadow:'0 26px 50px -32px rgba(94,22,34,.5)', fontFamily:'Montserrat,sans-serif'}}>
+            {/* photo des quatre verres en entier (image au format 4:1) */}
+            <div style={{aspectRatio:'4 / 1', borderRadius:18, background:'#f3eedf url(vendor/accords/accueil-verres.webp?v=6) center / cover no-repeat'}}/>
+            <div style={{padding:'24px 14px 0'}}>
+              <div style={capsIv(12, C.gold, {letterSpacing:'.26em', fontWeight:600})}>Sélection guidée</div>
+              <div style={{...serif, fontSize:50, fontWeight:500, color:C.wine, lineHeight:1.02, margin:'12px 0 10px'}}>Trouver mon vin idéal</div>
+              <div style={{fontSize:16, color:C.muted, lineHeight:1.5, marginBottom:24}}>3 ou 4 questions, 3 vins choisis pour vous.</div>
+              <div style={{height:82, borderRadius:999, display:'flex', alignItems:'center', justifyContent:'center', gap:14, background:C.wine, color:'#fbf4e8', ...serif, fontSize:32, fontWeight:600, boxShadow:'0 14px 26px -14px rgba(94,22,34,.8)'}}>
+                Commencer <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
               </div>
-            </button>
-          ))}
+            </div>
+          </button>
+          {/* Deux entrées secondaires : même écriture que les choix des autres écrans (nom en Cormorant,
+              phrase en Montserrat). Le Menu des fêtes n'est plus ici : on le retrouve dans « Qu'allez-vous manger ? ». */}
+          <div style={{display:'grid', gridTemplateColumns:'repeat(2, minmax(0, 1fr))', gap:14, marginTop:16}}>
+            {secondaires.map(item => (
+              <button key={item.v} onClick={() => setView(item.v)} className="ws-carte ws-tap"
+                style={{display:'flex', flexDirection:'column', alignItems:'center', textAlign:'center', gap:10, padding:'22px 16px 22px', background:C.cream, border:'1px solid ' + C.bord, borderRadius:22, cursor:'pointer', fontFamily:'Montserrat,sans-serif', boxShadow:'0 14px 28px -22px rgba(94,22,34,.45)'}}
+                onMouseEnter={e=>survol(e,true)} onMouseLeave={e=>survol(e,false)}>
+                <Pastille taille={56} fond="radial-gradient(circle at 35% 30%, #ffffff, #f6ecd6 78%)">{item.iconeOr}</Pastille>
+                <div style={{...serif, fontSize:27, fontWeight:600, color:C.ink, lineHeight:1.1}}>{item.label}</div>
+                <div style={{fontSize:14, color:C.muted, lineHeight:1.45}}>{item.sub}</div>
+              </button>
+            ))}
+          </div>
         </div>
+      ) : (
+        // Action principale (paysage)
+        <div style={{width:'100%', maxWidth:560, margin:'0 auto', padding:(fetes ? 'clamp(18px, calc(var(--ecran, 100vh) * .03), 40px)' : 'clamp(28px, calc(var(--ecran, 100vh) * .05), 64px)') + ' 24px 0', position:'relative', zIndex:1}}>
+          <button onClick={()=>setView('selection')}
+            className="ws-tap" style={{position:'relative', overflow:'hidden', width:'100%', textAlign:'left', display:'flex', alignItems:'center', gap:20, padding:'30px 28px', background:'linear-gradient(135deg, #7a2232 0%, #5e1622 46%, #440e19 100%)', border:'none', borderRadius:22, cursor:'pointer', boxShadow:'0 26px 50px -20px rgba(94,22,34,.6), 0 8px 18px -10px rgba(68,14,25,.35), inset 0 0 0 1px rgba(216,189,132,.25), inset 0 1px 0 rgba(255,230,200,.12)', fontFamily:'Montserrat,sans-serif'}}
+            onMouseEnter={e=>{e.currentTarget.style.transform='translateY(-2px)';}} onMouseLeave={e=>{e.currentTarget.style.transform='translateY(0)';}}>
+            <span className="ws-reflet"/>
+            <div style={{flex:1, position:'relative'}}>
+              <div style={capsIv(11, '#d8bd84', {letterSpacing:'.24em', fontWeight:600, marginBottom:12})}>Sélection guidée</div>
+              <div style={{...serif, fontSize:'clamp(1.9rem,6vw,2.4rem)', fontWeight:500, color:C.bg, lineHeight:1.05, marginBottom:10}}>Trouver mon vin idéal</div>
+              <div style={{fontSize:14, color:'rgba(250,246,238,.75)', lineHeight:1.6}}>3 ou 4 questions, 3 vins choisis pour vous.</div>
+            </div>
+            <div style={{position:'relative', flexShrink:0, width:60, height:60, borderRadius:'50%', background:'linear-gradient(145deg, #ecd5a2, #b08d4f)', boxShadow:'0 8px 18px -6px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.5)', display:'flex', alignItems:'center', justifyContent:'center', color:'#4a0f1a'}}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </div>
+          </button>
 
-      </div>
+          {/* Pendant les fêtes : raccourci vers le Menu de Noël du parcours guidé */}
+          {fetes && (
+            <button onClick={ouvrirFetes} className="ws-carte ws-tap"
+              style={{width:'100%', textAlign:'left', display:'flex', alignItems:'center', gap:18, marginTop:12, padding:'16px 22px', background:C.cream, border:'1px solid #d9c49a', borderRadius:18, cursor:'pointer', fontFamily:'Montserrat,sans-serif', boxShadow:'0 10px 26px rgba(63,107,78,.08)'}}>
+              <div style={{flexShrink:0, width:54, height:54, borderRadius:'50%', background:'rgba(63,107,78,.08)', display:'flex', alignItems:'center', justifyContent:'center'}}>
+                <PairingIcon id="noel" color={VERT_SAPIN} size={30}/>
+              </div>
+              <div style={{flex:1}}>
+                <div style={capsIv(10.5, VERT_SAPIN, {letterSpacing:'.24em', fontWeight:600, marginBottom:6})}>Menu des fêtes</div>
+                <div style={{...serif, fontSize:24, fontWeight:600, color:C.ink, lineHeight:1.1, marginBottom:4}}>Quel vin pour votre repas de fêtes ?</div>
+                <div style={{fontSize:13, color:C.muted, lineHeight:1.5}}>Huîtres, foie gras, chapon, bûche…</div>
+              </div>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={VERT_SAPIN} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{flexShrink:0}}><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          )}
+
+          {/* Deux entrées secondaires */}
+          <div style={{display:'grid', gridTemplateColumns:'repeat(2, minmax(0, 1fr))', gap:fetes ? 12 : 14, marginTop:fetes ? 12 : 14}}>
+            {secondaires.map(item => (
+              <button key={item.v} onClick={()=>setView(item.v)} className="ws-carte ws-tap"
+                style={{textAlign:'left', display:'flex', flexDirection:'column', gap:fetes ? 8 : 12, padding:fetes ? '16px 20px' : '22px 20px', minHeight:fetes ? 112 : 140, background:C.cream, border:'1px solid ' + C.bord, borderRadius:18, cursor:'pointer', fontFamily:'Montserrat,sans-serif', transition:'border-color .3s'}}
+                onMouseEnter={e=>survol(e,true)} onMouseLeave={e=>survol(e,false)}>
+                <Pastille fond={item.fond}>{item.icone}</Pastille>
+                <div>
+                  <div style={{...serif, fontSize:22, fontWeight:600, color:C.ink, lineHeight:1.1, marginBottom:5}}>{item.label}</div>
+                  <div style={{fontSize:13, color:C.muted, lineHeight:1.5}}>{item.sub}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+
+        </div>
+      )}
     </div>
   );
 }
@@ -1278,6 +1342,14 @@ const GOUTS_UI = [
 // Cadeau : « Je ne sais pas » formulé pour la personne qui reçoit
 const GOUTS_OFFRIR_INCONNU = {id:'inconnu', label:'Je ne connais pas ses goûts', desc:'Le sommelier choisit une valeur sûre'};
 // Apéritif et cadeau : goûts propres à la couleur choisie (le moteur d'accords les connaît sous ces id)
+// Goûts illustrés en portrait (29/11/2026, essai sur le rouge) : vendor/accords/gout-<id avec tiret>.webp,
+// même série que les verres (teinte du vin + arômes posés à côté). Une couleur n'est montrée en photos
+// que si tous ses goûts ont leur image.
+const GOUTS_EN_PHOTO = new Set(['rouge_leger', 'rouge_rond', 'rouge_puissant', 'blanc_vif', 'blanc_aromatique', 'blanc_beurre', 'blanc_moelleux',
+  'rose_pale', 'rose_fruite', 'rose_vineux', 'rose_tendre', 'bulles_vives', 'bulles_fruitees', 'bulles_vineuses', 'bulles_douces']);
+// Précisions du plat en photos (tablette debout) : vendor/accords/prep-<catégorie avec tirets>-<id>.webp
+// assiette au centre de l'image (4:3) : dans une tuile plus large, seuls le haut et le bas, vides, sont rognés
+const photoDetail = (pairing, id) => 'vendor/accords/prep-' + String(pairing).replace(/ /g, '-') + '-' + id + '.webp?v=3';
 const GOUTS_PAR_COULEUR = {
   rouge: [
     {id:'rouge_leger',    label:'Léger et fruité',        desc:'Fruits rouges croquants, à servir frais'},
@@ -1326,6 +1398,9 @@ const lavis = (hex, part) => {
   return '#' + m(n >> 16) + m((n >> 8) & 255) + m(n & 255);
 };
 const T = c => ({c: c, bg: lavis(c)});
+// Écran « Je cherche un vin pour… » en portrait : nom court sur chaque tuile, et cadrage de sa photo
+const NOM_OCCASION = {aperitif:"L'apéritif", repas:'Un repas', offrir:'Offrir', cuisiner:'Cuisiner'};
+const CADRAGE_OCCASION = {aperitif:'50% 40%', repas:'50% 35%', offrir:'50% 60%', cuisiner:'40% 55%'};
 const TEINTES_OCCASION = {
   aperitif: T('#a77a24'),   // or champagne : la convivialité
   repas:    T('#7d1f2e'),   // bordeaux : la table
@@ -1360,6 +1435,17 @@ const TEINTES_GOUT = {
 };
 // Budgets : vert « bon plan », bleu « confiance », prune « découverte »,
 // bordeaux « grand vin », or « grands moments »
+// Teintes des choix en portrait (goûts, préparations, recettes, plats…), prises dans la même gamme que le budget,
+// en alternant or et bordeaux d'une carte à l'autre
+const GAMME_TEINTES = ['#a77a24', '#7d1f2e', '#8a6a2e', '#9a3a44', '#b08d4f', '#5e1622'];
+// Budget en portrait : une seule gamme, de l'or clair (petits prix) au bordeaux (grands moments)
+const GAMME_BUDGET = [
+  {fond:'#fffaf0', bord:'#eadcc3', prix:'#8a6a2e', desc:'#8a6a2e'},
+  {fond:'#f6e8cb', bord:'#e6d3ac', prix:'#6e4f1f', desc:'#7d5c28'},
+  {fond:'#e9cfa0', bord:'#dcc08c', prix:'#5a3a17', desc:'#6b4a1e'},
+  {fond:'#9a3a44', bord:'#9a3a44', prix:'#fbf0dc', desc:'#f3dfae'},
+  {fond:'#5e1622', bord:'#5e1622', prix:'#f3dfae', desc:'#e3c88f'},
+];
 const TEINTES_BUDGET = {
   '-6':    T('#4f8a5b'),
   '6-10':  T('#3a6f9e'),
@@ -1447,8 +1533,31 @@ function preparerResultats(r, o, dejaVus, serie) {
   return r;
 }
 
+// Tablette debout : classe ws-portrait posée sur <html> par le script d'agrandissement.
+function usePortrait() {
+  const lire = () => document.documentElement.classList.contains('ws-portrait');
+  const [portrait, setPortrait] = useState(lire);
+  useEffect(() => {
+    const maj = () => setPortrait(lire());
+    window.addEventListener('resize', maj);
+    return () => window.removeEventListener('resize', maj);
+  }, []);
+  return portrait;
+}
+
 function Selection({setView, setResults, depart}) {
   const C = C_IVOIRE;   // écran en direction « Ivoire épuré »
+  const portrait = usePortrait();
+  // Portrait : la grille de choix prend la hauteur libre, partagée entre ses n lignes, sans dépasser
+  // hMax par ligne (pied : une dernière ligne à sa taille, « Un autre plat ? » ou « Peu importe ») ;
+  // la grille reste collée sous la question, le reste de la place éventuel va en bas.
+  const remplir = (n, pied, hMax) => portrait
+    ? {flex:1, width:'100%', margin:'0 auto', maxHeight:n * hMax + (n - 1) * 12 + (pied ? 76 : 0),
+       gridTemplateRows:'repeat(' + n + ', minmax(min-content, 1fr))' + (pied ? ' auto' : '')} : {};
+  const colonne = portrait ? {flex:1, display:'flex', flexDirection:'column'} : {};
+  // Portrait : toutes les teintes des choix viennent de la gamme or et bordeaux de l'écran du budget
+  // (en paysage, la teinte d'origine t est gardée ; les tuiles photo n'existent qu'en portrait)
+  const gamme = (i, t) => portrait ? T(GAMME_TEINTES[i % GAMME_TEINTES.length]) : t;
   // depart 'noel' : raccourci « Menu des fêtes » de l'accueil, on ouvre directement le choix
   // du plat de Noël (Retour repasse par « Qu'allez-vous manger ? » puis l'occasion).
   const noelDirect = depart === 'noel';
@@ -1490,7 +1599,7 @@ function Selection({setView, setResults, depart}) {
     : {occasion:1, gout:2, plat:2, precision:2, noel:2, libre:2, recette:2, budget:3, couleur:4, info:2, thinking:total};
   const LABEL = {
     occasion:'Occasion', gout: occasion === 'offrir' ? 'Ses goûts' : 'Vos goûts', plat:'Votre plat', noel:'Votre plat',
-    precision:'Préparation', libre: occasion === 'cuisiner' ? 'Votre recette' : 'Votre plat',
+    precision:(QUESTION_DETAIL[pairing] || {}).repere || 'Préparation', libre: occasion === 'cuisiner' ? 'Votre recette' : 'Votre plat',
     recette:'Votre recette', budget:'Budget', couleur: typeDabord ? 'Type de vin' : 'Préférence', info:'Votre recette', thinking:'Sélection',
   };
   const step = STEP[screen] || 1;
@@ -1525,7 +1634,7 @@ function Selection({setView, setResults, depart}) {
       if (pairing && !platLibre) {
         fetch('http://localhost:3000/couleurs-conseillees', {
           method:'POST', headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({pairing: pairing, detail: detail ? detail.id : null, budget: b}),
+          body: JSON.stringify({pairing: pairingMoteur(pairing), detail: detailMoteur(pairing, detail), budget: b}),
         }).then(r => r.json()).then(d => setConseils(d.couleurs || null)).catch(() => {});
       }
       go('couleur');
@@ -1560,7 +1669,7 @@ function Selection({setView, setResults, depart}) {
   // ── Envoi au serveur ─────────────────────────────────────────────────────
   const run = over => {
     const o = Object.assign({
-      occasion: occasion, gout: gout, pairing: pairing, detail: detail ? detail.id : null,
+      occasion: occasion, gout: gout, pairing: pairingMoteur(pairing), detail: detailMoteur(pairing, detail),
       platLibre: platLibre, recette: recette, recetteLibre: recetteLibre, budget: budget, couleur: couleur,
     }, over || {});
     setHist(h => h.concat([screen]));
@@ -1587,10 +1696,10 @@ function Selection({setView, setResults, depart}) {
   const Carte = ({label, desc, onClick, icon, accent, teinte}) => (
     <div onClick={onClick} onMouseEnter={e => hover(e, true)} onMouseLeave={e => { hover(e, false); if (teinte) e.currentTarget.style.borderLeftColor = teinte.c; }} className="ws-carte ws-tap"
       style={{background:accent ? 'linear-gradient(135deg, #f8f0e1, #f2e6d1)' : teinte ? 'linear-gradient(100deg, ' + teinte.bg + ' 0%, #fffdf9 46%, #ffffff 100%)' : 'linear-gradient(180deg, #ffffff, #fffbf5)', border:'1px solid ' + C.bord, borderLeft:teinte ? '4px solid ' + teinte.c : '1px solid ' + C.bord, borderRadius:18, padding:'16px 18px', minHeight:76, cursor:'pointer', display:'flex', alignItems:'center', gap:16}}>
-      {icon && <Pastille fond={teinte ? 'radial-gradient(circle at 35% 30%, #ffffff, ' + teinte.bg + ' 78%)' : null}>{icon}</Pastille>}
+      {icon && <Pastille taille={portrait ? 58 : 48} fond={teinte ? 'radial-gradient(circle at 35% 30%, #ffffff, ' + teinte.bg + ' 78%)' : null}>{icon}</Pastille>}
       <div style={{flex:1, textAlign:'left'}}>
-        <div style={{...serif, fontSize:21, fontWeight:600, color:C.ink, lineHeight:1.2}}>{label}</div>
-        {desc && <div style={{fontSize:13, color:C.muted, marginTop:3}}>{desc}</div>}
+        <div style={{...serif, fontSize:portrait ? 25 : 21, fontWeight:600, color:C.ink, lineHeight:1.2}}>{label}</div>
+        {desc && <div style={{fontSize:portrait ? 15 : 13, color:C.muted, marginTop:portrait ? 5 : 3}}>{desc}</div>}
       </div>
       <div style={{flexShrink:0, width:32, height:32, borderRadius:'50%', background:teinte ? teinte.bg : 'rgba(176,141,79,.1)', display:'flex', alignItems:'center', justifyContent:'center'}}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={teinte ? teinte.c : C.gold} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
@@ -1604,9 +1713,9 @@ function Selection({setView, setResults, depart}) {
     const teinte = couleur || PAIRING_COLORS[id] || C.wine;
     return (
       <div onClick={onClick} className="ws-carte ws-tap" style={{background:'#ffffff', border:'1px solid ' + C.bord, borderRadius:16, overflow:'hidden', cursor:'pointer', display:'flex', flexDirection:'column'}}>
-        <div style={{position:'relative', height:hauteur || 88, background:PAIRING_BG[id] || '#f3ece0', display:'flex', alignItems:'center', justifyContent:'center'}}>
+        <div style={{position:'relative', height:portrait ? 'auto' : hauteur || 88, minHeight:portrait ? 64 : hauteur || 88, flex:portrait ? 1 : 'none', background:PAIRING_BG[id] || '#f3ece0', display:'flex', alignItems:'center', justifyContent:'center'}}>
           {sansPhoto ? <Pastille taille={50}><PairingIcon id={id} size={28}/></Pastille>
-            : <img src={photoAccord(id)} alt="" onError={() => setSansPhoto(true)} style={{width:'100%', height:'100%', objectFit:'cover', display:'block'}}/>}
+            : <img src={photoAccord(id)} alt="" onError={() => setSansPhoto(true)} style={{position:'absolute', inset:0, width:'100%', height:'100%', objectFit:'cover', display:'block'}}/>}
           <div style={{position:'absolute', inset:0, boxShadow:'inset 0 -30px 26px -24px rgba(42,18,21,.35)', pointerEvents:'none'}}/>
         </div>
         <div style={{height:3, background:teinte}}/>
@@ -1614,6 +1723,37 @@ function Selection({setView, setResults, depart}) {
       </div>
     );
   };
+  // Tuile photo des écrans en portrait (occasion, type de vin) : photo en haut, nom et trait de couleur dessous.
+  // Sans photo (ou si elle ne charge pas) : l'icône dans un médaillon. badge : pastille posée sur la photo ;
+  // note : petite ligne sous le nom.
+  const TuileChoix = ({photo, cadrage, nom, teinte, icone, badge, note, onClick}) => {
+    const [sansPhoto, setSansPhoto] = useState(false);
+    return (
+      <div onClick={onClick} className="ws-carte ws-tap" style={{background:'#ffffff', border:'1px solid ' + C.bord, borderRadius:26, overflow:'hidden', cursor:'pointer', display:'flex', flexDirection:'column', boxShadow:'0 22px 44px -30px rgba(94,22,34,.45)'}}>
+        <div style={{position:'relative', flex:1, minHeight:90, background:teinte.bg, display:'flex', alignItems:'center', justifyContent:'center'}}>
+          {sansPhoto ? <Pastille taille={96}>{icone}</Pastille>
+            : <img src={photo} alt="" onError={() => setSansPhoto(true)} style={{position:'absolute', inset:0, width:'100%', height:'100%', objectFit:'cover', objectPosition:cadrage || 'center', display:'block'}}/>}
+          {badge && <div style={{position:'absolute', left:12, right:12, top:12, display:'flex', justifyContent:'center'}}><span style={{background:C.wine, color:C.bg, borderRadius:999, padding:'6px 14px', boxShadow:'0 6px 14px -6px rgba(42,18,21,.5)', ...capsIv(10, C.bg, {letterSpacing:'.12em', fontWeight:600})}}>{badge}</span></div>}
+        </div>
+        <div style={{padding:'16px 12px 18px', textAlign:'center'}}>
+          <div style={{...serif, fontSize:30, fontWeight:600, color:C.ink, lineHeight:1}}>{nom}</div>
+          {note && <div style={{marginTop:7, color:C.muted, fontSize:14}}>{note}</div>}
+          <div style={{width:28, height:2, borderRadius:2, background:teinte.c, margin:'12px auto 0'}}/>
+        </div>
+      </div>
+    );
+  };
+  // Carte de choix en portrait (goûts, préparation, recette) : même écriture que les tuiles de l'accueil et le bas
+  // des tuiles photo : fond crème, contour fin, nom en Cormorant, phrase en Montserrat, petit trait de couleur.
+  // accent : « Je ne sais pas » (fond beige, sans trait).
+  const CarteChoix = ({label, desc, teinte, accent, onClick}) => (
+    <div onClick={onClick} className="ws-carte ws-tap" onMouseEnter={e => hover(e, true)} onMouseLeave={e => hover(e, false)}
+      style={{background:accent ? 'linear-gradient(135deg, #f8f0e1, #f2e6d1)' : '#fffdf8', border:'1px solid ' + C.bord, borderRadius:22, padding:'16px 18px', cursor:'pointer', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', textAlign:'center', boxShadow:'0 14px 28px -24px rgba(94,22,34,.45)'}}>
+      <div style={{...serif, fontSize:27, fontWeight:600, color:C.ink, lineHeight:1.12}}>{label}</div>
+      {desc && <div style={{fontSize:15, color:C.muted, marginTop:6, lineHeight:1.45}}>{desc}</div>}
+      {teinte && !accent && <div style={{width:28, height:2, borderRadius:2, background:teinte.c, marginTop:12}}/>}
+    </div>
+  );
   const BoutonLibre = ({label, onClick}) => (
     <div onClick={onClick} onMouseEnter={e => e.currentTarget.style.borderColor = C.wine} onMouseLeave={e => e.currentTarget.style.borderColor = C.bord2}
       className="ws-tap" style={{gridColumn:'1 / -1', marginTop:6, background:'rgba(255,255,255,.45)', border:'1px dashed ' + C.bord2, borderRadius:16, padding:'16px 10px', minHeight:56, textAlign:'center', cursor:'pointer', color:C.wine, fontSize:17, ...serif, fontWeight:600, transition:'border-color .3s'}}>
@@ -1630,100 +1770,141 @@ function Selection({setView, setResults, depart}) {
   const platsOpts = (periodeNoel() ? [{id:'noel', label:'Menu de Noël'}] : []).concat(PAIRINGS.filter(p => p.id !== 'apéritif'));
 
   return (
-    <div style={{minHeight:'var(--ecran, 100vh)', background:'transparent', color:C.ink, paddingBottom:96}}>
+    <div style={{minHeight:'var(--ecran, 100vh)', background:'transparent', color:C.ink, paddingBottom:96, ...colonne}}>
       <EnteteIvoire onBack={screen === 'thinking' ? null : back}
         droite={screen !== 'thinking' && (couleur || budget) ? <span style={capsIv(10, C.muted, {letterSpacing:'.14em'})}>{count + ' vins'}</span> : null}/>
-      <div style={{padding:'18px 24px 0', maxWidth:560, margin:'0 auto'}}>
+      <div style={{padding:'18px 24px 0', maxWidth:560, width:'100%', margin:'0 auto'}}>
         <div style={capsIv(11, C.gold, {letterSpacing:'.22em', textAlign:'center', marginBottom:10})}>{'Étape ' + Math.min(step, total) + ' sur ' + total + ' · ' + (LABEL[screen] || '')}</div>
         <div style={{display:'flex', gap:6}}>
           {Array.from({length: total}, (_, i) => i + 1).map(i => <div key={i} style={{flex:1, height:3, borderRadius:3, background: step >= i ? 'linear-gradient(90deg, #b08d4f, #5e1622)' : 'rgba(176,141,79,.18)', transition:'background .5s'}}/>)}
         </div>
       </div>
-      <div key={screen} className="ws-entree" style={{maxWidth:560, margin:'0 auto', padding:'28px 24px'}}>
+      <div key={screen} className="ws-entree" style={{maxWidth:560, width:'100%', margin:'0 auto', padding:'28px 24px', ...colonne}}>
 
         {screen === 'occasion' && (
-          <div>
+          <div style={colonne}>
             {titre('Je cherche un vin pour…')}
-            <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr', gap:12, maxWidth:460, margin:'0 auto'}}>
-              {OCCASIONS_UI.map(o => {
-                const cadeau = o.id === 'offrir' && themeFetes();
-                return <Carte key={o.id} label={cadeau ? '… offrir pour les fêtes' : o.label} desc={cadeau ? 'Une bouteille à glisser sous le sapin' : o.desc} teinte={TEINTES_OCCASION[o.id]} icon={<OccasionIcon id={o.id} color={TEINTES_OCCASION[o.id].c}/>} onClick={() => pickOccasion(o.id)}/>;
-              })}
-            </div>
+            {portrait ? (
+              // Tablette debout : mosaïque 2 × 2, une photo claire et le nom seul (29/11/2026)
+              <div className="ws-cascade" style={{flex:1, display:'grid', gridTemplateColumns:'1fr 1fr', gridTemplateRows:'1fr 1fr', gap:18, width:'100%', maxHeight:780}}>
+                {OCCASIONS_UI.map((o, i) => <TuileChoix key={o.id} photo={'vendor/accords/occasion-' + o.id + '.webp'} cadrage={CADRAGE_OCCASION[o.id]} nom={NOM_OCCASION[o.id]} teinte={gamme(i)} icone={<OccasionIcon id={o.id} color={gamme(i).c} size={48}/>} onClick={() => pickOccasion(o.id)}/>)}
+              </div>
+            ) : (
+              <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr', gap:12, maxWidth:460, width:'100%', margin:'0 auto'}}>
+                {OCCASIONS_UI.map(o => {
+                  const cadeau = o.id === 'offrir' && themeFetes();
+                  return <Carte key={o.id} label={cadeau ? '… offrir pour les fêtes' : o.label} desc={cadeau ? 'Une bouteille à glisser sous le sapin' : o.desc} teinte={TEINTES_OCCASION[o.id]} icon={<OccasionIcon id={o.id} color={TEINTES_OCCASION[o.id].c}/>} onClick={() => pickOccasion(o.id)}/>;
+                })}
+              </div>
+            )}
           </div>
         )}
 
         {screen === 'gout' && (
-          <div>
+          <div style={colonne}>
             {titre(offrir ? (couleur ? 'Connaissez-vous ses goûts en ' + couleur + ' ?' : 'Connaissez-vous ses goûts ?')
               : apero && couleur === 'bulles' ? 'Quel style de bulles ?'
               : apero && couleur ? 'Quel style de ' + couleur + ' ?'
               : "Qu'aimez-vous dans un vin ?")}
-            <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr', gap:11, maxWidth:460, margin:'0 auto'}}>
-              {goutsOrdre.map(g => {
+            {portrait && goutsOrdre.every(g => g.id === 'inconnu' || GOUTS_EN_PHOTO.has(g.id)) ? (() => {
+              // Tablette debout : mosaïque photo ; « Je ne sais pas » prend la case libre, sinon une ligne entière dessous
+              const photos = goutsOrdre.filter(g => g.id !== 'inconnu'), inconnu = goutsOrdre.find(g => g.id === 'inconnu');
+              const ligneEntiere = inconnu && photos.length % 2 === 0;
+              return (
+                <div className="ws-cascade" style={{flex:1, display:'grid', gridTemplateColumns:'1fr 1fr', gridTemplateRows:'repeat(' + Math.ceil((photos.length + (inconnu && !ligneEntiere ? 1 : 0)) / 2) + ', minmax(0, 1fr))' + (ligneEntiere ? ' auto' : ''), gap:18, width:'100%', maxHeight:780}}>
+                  {photos.map((g, i) => <TuileChoix key={g.id} photo={'vendor/accords/gout-' + g.id.replace('_', '-') + '.webp?v=4'} cadrage="50% 55%" nom={g.label} note={g.desc} teinte={gamme(i)}
+                    icone={<TypeIcon id={couleur || 'rouge'} color={gamme(i).c} size={48}/>} onClick={() => pickGout(g.id)}/>)}
+                  {inconnu && <div style={{gridColumn:ligneEntiere ? '1 / -1' : 'auto', display:'grid'}}><CarteChoix label={inconnu.label} desc={inconnu.desc} accent={true} onClick={() => pickGout('inconnu')}/></div>}
+                </div>
+              );
+            })() : (
+            <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr', gap:portrait ? 14 : 11, maxWidth:portrait ? 'none' : 460, width:'100%', margin:'0 auto', ...remplir(goutsOrdre.length, false, 120)}}>
+              {goutsOrdre.map((g, i) => {
                 const tc = TYPES.find(t => t.id === couleur);
-                // Chaque goût a sa teinte (voir TEINTES_GOUT) ; « Je ne sais pas » reste neutre
-                const teinte = g.id === 'inconnu' ? null : TEINTES_GOUT[g.id] || (tc ? T(tc.color) : null);
-                return <Carte key={g.id} label={g.label} desc={g.desc} accent={g.id === 'inconnu'} teinte={teinte} onClick={() => pickGout(g.id)}/>;
+                // Chaque goût a sa teinte (voir TEINTES_GOUT ; en portrait, la gamme or et bordeaux) ; « Je ne sais pas » reste neutre
+                const teinte = g.id === 'inconnu' ? null : gamme(i, TEINTES_GOUT[g.id] || (tc ? T(tc.color) : null));
+                return portrait
+                  ? <CarteChoix key={g.id} label={g.label} desc={g.desc} accent={g.id === 'inconnu'} teinte={teinte} onClick={() => pickGout(g.id)}/>
+                  : <Carte key={g.id} label={g.label} desc={g.desc} accent={g.id === 'inconnu'} teinte={teinte} onClick={() => pickGout(g.id)}/>;
               })}
             </div>
+            )}
           </div>
         )}
 
         {screen === 'plat' && (
-          <div>
+          <div style={colonne}>
             {titre("Qu'allez-vous manger ?")}
-            <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:10}}>
-              {platsOpts.map(p => <TuilePhoto key={p.id} id={p.id} label={p.label} onClick={() => pickPairing(p.id)}/>)}
+            <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:portrait ? 'repeat(3,1fr)' : 'repeat(4,1fr)', gap:portrait ? 12 : 10, ...remplir(Math.ceil(platsOpts.length / 3), true, 190)}}>
+              {platsOpts.map((p, i) => <TuilePhoto key={p.id} id={p.id} label={p.label} couleur={portrait ? gamme(i).c : undefined} onClick={() => pickPairing(p.id)}/>)}
               <BoutonLibre label="Un autre plat ? Dites-le" onClick={ouvrirLibre}/>
             </div>
           </div>
         )}
 
         {screen === 'precision' && (
-          <div>
-            {titre('Comment est-il préparé ?')}
-            <div style={{textAlign:'center', fontSize:13, color:C.muted, marginTop:-16, marginBottom:22}}>Pour un accord plus juste — facultatif</div>
-            <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:12}}>
-              {(PAIRING_DETAILS[pairing] || []).map(d => {
-                const t = TEINTES_DETAIL[pairing + '/' + d.id] || T(PAIRING_COLORS[pairing] || C.wine);
+          <div style={colonne}>
+            {titre((QUESTION_DETAIL[pairing] || {}).titre || 'Comment est-il préparé ?')}
+            <div style={{textAlign:'center', fontSize:portrait ? 15 : 13, color:C.muted, marginTop:-16, marginBottom:22}}>Pour un accord plus juste — facultatif</div>
+            {portrait ? (() => {
+              // Tablette debout : mosaïque photo (29/11/2026) ; « Peu importe » prend la case libre, sinon une ligne entière dessous
+              const liste = PAIRING_DETAILS[pairing] || [], ligneEntiere = liste.length % 2 === 0;
+              return (
+                <div className="ws-cascade" style={{flex:1, display:'grid', gridTemplateColumns:'1fr 1fr', gridTemplateRows:'repeat(' + Math.ceil((liste.length + (ligneEntiere ? 0 : 1)) / 2) + ', minmax(0, 1fr))' + (ligneEntiere ? ' auto' : ''), gap:16, width:'100%', maxHeight:ligneEntiere && liste.length <= 2 ? 520 : 820}}>
+                  {liste.map((d, i) => {
+                    const m = /^(.*?)\s*\((.*)\)\s*$/.exec(d.label);
+                    return <TuileChoix key={d.id} photo={photoDetail(pairing, d.id)} cadrage="50% 66%" nom={m ? m[1] : d.label} note={m ? m[2].charAt(0).toUpperCase() + m[2].slice(1) : null}
+                      teinte={gamme(i)} icone={<PairingIcon id={pairingMoteur(pairing)} color={gamme(i).c} size={48}/>} onClick={() => pickDetail(d)}/>;
+                  })}
+                  <div style={{gridColumn:ligneEntiere ? '1 / -1' : 'auto', display:'grid'}}><CarteChoix label="Peu importe, conseillez-moi" desc={ligneEntiere ? null : 'Le sommelier choisit'} accent={true} onClick={() => pickDetail(null)}/></div>
+                </div>
+              );
+            })() : (
+            <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, ...remplir(Math.ceil((PAIRING_DETAILS[pairing] || []).length / 2), true, 175)}}>
+              {(PAIRING_DETAILS[pairing] || []).map((d, i) => {
+                const t = gamme(i, TEINTES_DETAIL[pairing + '/' + d.id] || T(PAIRING_COLORS[pairing] || C.wine));
+                // « Bœuf (steak, entrecôte…) » : le nom seul en grand, les précisions dessous
+                const m = portrait && /^(.*?)\s*\((.*)\)\s*$/.exec(d.label);
+                if (portrait) return <CarteChoix key={d.id} label={m ? m[1] : d.label} desc={m ? m[2].charAt(0).toUpperCase() + m[2].slice(1) : null} teinte={t} onClick={() => pickDetail(d)}/>;
                 return (
                   <div key={d.id} onClick={() => pickDetail(d)} className="ws-carte ws-tap" style={{background:'linear-gradient(100deg, ' + t.bg + ' 0%, #fffdf9 55%, #ffffff 100%)', border:'1px solid ' + C.bord, borderLeft:'4px solid ' + t.c, borderRadius:16, padding:'18px 12px', minHeight:76, display:'flex', alignItems:'center', justifyContent:'center', textAlign:'center', cursor:'pointer'}}
                     onMouseEnter={e => { e.currentTarget.style.borderColor = t.c; }}
                     onMouseLeave={e => { e.currentTarget.style.borderColor = C.bord; e.currentTarget.style.borderLeftColor = t.c; }}>
-                    <div style={{...serif, fontSize:18, fontWeight:600, color:C.ink, lineHeight:1.2}}>{d.label}</div>
+                    <div style={{...serif, fontSize:portrait ? 22 : 18, fontWeight:600, color:C.ink, lineHeight:1.2}}>{d.label}</div>
                   </div>
                 );
               })}
-              <div onClick={() => pickDetail(null)} className="ws-tap" style={{gridColumn:'1 / -1', marginTop:6, background:C.soft, border:'1px solid ' + C.bord, borderRadius:14, padding:'16px 10px', minHeight:56, textAlign:'center', cursor:'pointer', color:C.body, fontSize:14}}
+              <div onClick={() => pickDetail(null)} className="ws-tap" style={{gridColumn:'1 / -1', marginTop:6, background:portrait ? 'linear-gradient(135deg, #f8f0e1, #f2e6d1)' : C.soft, border:'1px solid ' + C.bord, borderRadius:portrait ? 22 : 14, padding:'14px 10px', minHeight:56, textAlign:'center', cursor:'pointer', color:C.ink, ...serif, fontSize:portrait ? 22 : 18, fontWeight:600}}
                 onMouseEnter={e => e.currentTarget.style.borderColor = C.wine} onMouseLeave={e => e.currentTarget.style.borderColor = C.bord}>
                 Peu importe, conseillez-moi
               </div>
             </div>
+            )}
           </div>
         )}
 
         {screen === 'noel' && (
-          <div>
+          <div style={colonne}>
             {titre('Quel plat ?')}
-            <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:12}}>
-              {NOEL_PLATS.map(d => <TuilePhoto key={d.id} id={d.id} label={d.label} hauteur={90} couleur={TEINTES_NOEL[d.id] || VERT_SAPIN} onClick={() => pickDetail(d)}/>)}
+            <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, ...remplir(Math.ceil(NOEL_PLATS.length / 2), true, 200)}}>
+              {NOEL_PLATS.map((d, i) => <TuilePhoto key={d.id} id={d.id} label={d.label} hauteur={90} couleur={portrait ? gamme(i).c : TEINTES_NOEL[d.id] || VERT_SAPIN} onClick={() => pickDetail(d)}/>)}
               <BoutonLibre label="Un autre plat ? Dites-le" onClick={ouvrirLibre}/>
             </div>
           </div>
         )}
 
         {screen === 'recette' && (
-          <div>
+          <div style={colonne}>
             {titre('Quelle recette ?')}
-            <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:10}}>
-              {RECETTES_UI.map(r => {
-                const t = TEINTES_RECETTE[r.id] || T(C.wine);
+            <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, ...remplir(Math.ceil(RECETTES_UI.length / 2), true, 165)}}>
+              {RECETTES_UI.map((r, i) => {
+                const t = gamme(i, TEINTES_RECETTE[r.id] || T(C.wine));
+                if (portrait) return <CarteChoix key={r.id} label={r.label} teinte={t} onClick={() => pickRecette(r.id)}/>;
                 return (
                   <div key={r.id} onClick={() => pickRecette(r.id)} className="ws-carte ws-tap" style={{background:'linear-gradient(100deg, ' + t.bg + ' 0%, #fffdf9 55%, #ffffff 100%)', border:'1px solid ' + C.bord, borderLeft:'4px solid ' + t.c, borderRadius:14, padding:'18px 12px', minHeight:72, display:'flex', alignItems:'center', justifyContent:'center', textAlign:'center', cursor:'pointer', transition:'border-color .3s'}}
                     onMouseEnter={e => { e.currentTarget.style.borderColor = t.c; }}
                     onMouseLeave={e => { e.currentTarget.style.borderColor = C.bord; e.currentTarget.style.borderLeftColor = t.c; }}>
-                    <div style={{...serif, fontSize:18, color:C.ink, fontWeight:600, lineHeight:1.2}}>{r.label}</div>
+                    <div style={{...serif, fontSize:portrait ? 22 : 18, color:C.ink, fontWeight:600, lineHeight:1.2}}>{r.label}</div>
                   </div>
                 );
               })}
@@ -1750,54 +1931,81 @@ function Selection({setView, setResults, depart}) {
               </div>
               {mic === 'listening' && <div style={{fontSize:13, color:C.wine, marginBottom:12, textAlign:'center'}}>Je vous écoute… le texte s'écrit dès que vous vous arrêtez</div>}
               {mic !== 'listening' && erreurMicro && <div style={{fontSize:13, color:C.wine, marginBottom:12, textAlign:'center'}}>{erreurMicro}</div>}
-              <button onClick={validerLibre} disabled={!(texte || '').trim()} style={{width:'100%', minHeight:56, background:(texte || '').trim() ? C.wine : C.bord, color:C.bg, border:'none', borderRadius:999, cursor:(texte || '').trim() ? 'pointer' : 'default', fontFamily:'Montserrat,sans-serif', fontSize:15, fontWeight:600, letterSpacing:'.03em'}}>Valider</button>
+              <button onClick={validerLibre} disabled={!(texte || '').trim()} style={{width:'100%', minHeight:56, background:(texte || '').trim() ? C.wine : C.bord, color:C.bg, border:'none', borderRadius:999, cursor:(texte || '').trim() ? 'pointer' : 'default', ...serif, fontSize:22, fontWeight:600}}>Valider</button>
             </div>
             <style>{'@keyframes pulseIv{0%,100%{box-shadow:0 0 0 0 rgba(94,22,34,.35)}50%{box-shadow:0 0 0 10px rgba(94,22,34,0)}}'}</style>
           </div>
         )}
 
         {screen === 'budget' && (
-          <div>
+          <div style={colonne}>
             {titre('Quel est votre budget ?')}
-            <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:12}}>
-              {BUDGETS.map((b, i) => {
-                const t = TEINTES_BUDGET[b.id] || T(C.wine);
-                return (
-                  <div key={b.id} onClick={() => pickBudget(b.id)} className="ws-carte ws-tap" style={{gridColumn:(i === BUDGETS.length - 1 && BUDGETS.length % 2) ? '1 / -1' : 'auto', background:'linear-gradient(180deg, ' + t.bg + ' 0%, #fffdf9 70%, #ffffff 100%)', border:'1px solid ' + (budget === b.id ? t.c : C.bord), borderTop:'4px solid ' + t.c, borderRadius:18, padding:'20px 14px', minHeight:108, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', textAlign:'center', cursor:'pointer', transition:'border-color .3s'}}
-                    onMouseEnter={e => e.currentTarget.style.borderColor = t.c}
-                    onMouseLeave={e => { if (budget !== b.id) { e.currentTarget.style.borderColor = C.bord; e.currentTarget.style.borderTopColor = t.c; } }}>
-                    <div style={{...serif, fontSize:26, fontWeight:600, color:t.c, marginBottom:6, lineHeight:1}}>{b.label}</div>
-                    <div style={capsIv(10, C.muted, {letterSpacing:'.14em'})}>{b.desc}</div>
-                  </div>
-                );
-              })}
-            </div>
+            {portrait ? (
+              // Tablette debout : cinq lignes dont le fond fonce avec le prix, de l'or clair au bordeaux (29/11/2026)
+              <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr', gap:14, ...remplir(BUDGETS.length, false, 128)}}>
+                {BUDGETS.map((b, i) => {
+                  const g = GAMME_BUDGET[i] || GAMME_BUDGET[GAMME_BUDGET.length - 1];
+                  return (
+                    <div key={b.id} onClick={() => pickBudget(b.id)} className="ws-carte ws-tap" style={{background:g.fond, border:'1px solid ' + (budget === b.id ? C.wine : g.bord), borderRadius:22, padding:'16px 20px', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', textAlign:'center', cursor:'pointer', boxShadow:'0 16px 34px -26px rgba(94,22,34,.5)'}}>
+                      <div style={{...serif, fontSize:42, fontWeight:600, color:g.prix, lineHeight:1}}>{b.label}</div>
+                      <div style={{...serif, fontSize:24, fontWeight:500, color:g.desc, marginTop:8, lineHeight:1.1}}>{b.desc}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:12}}>
+                {BUDGETS.map((b, i) => {
+                  const t = TEINTES_BUDGET[b.id] || T(C.wine);
+                  return (
+                    <div key={b.id} onClick={() => pickBudget(b.id)} className="ws-carte ws-tap" style={{gridColumn:(i === BUDGETS.length - 1 && BUDGETS.length % 2) ? '1 / -1' : 'auto', background:'linear-gradient(180deg, ' + t.bg + ' 0%, #fffdf9 70%, #ffffff 100%)', border:'1px solid ' + (budget === b.id ? t.c : C.bord), borderTop:'4px solid ' + t.c, borderRadius:18, padding:'20px 14px', minHeight:108, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', textAlign:'center', cursor:'pointer', transition:'border-color .3s'}}
+                      onMouseEnter={e => e.currentTarget.style.borderColor = t.c}
+                      onMouseLeave={e => { if (budget !== b.id) { e.currentTarget.style.borderColor = C.bord; e.currentTarget.style.borderTopColor = t.c; } }}>
+                      <div style={{...serif, fontSize:26, fontWeight:600, color:t.c, marginBottom:6, lineHeight:1}}>{b.label}</div>
+                      <div style={capsIv(10, C.muted, {letterSpacing:'.14em'})}>{b.desc}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
         {screen === 'couleur' && (
-          <div>
+          <div style={colonne}>
             {titre(offrir ? 'Quel type de vin offrir ?' : apero ? 'Quel type de vin ?' : 'Avez-vous une préférence ?')}
-            <div>
+            <div style={colonne}>
               <div style={{marginBottom:12}}>
                 <Carte label={offrir ? 'Je ne sais pas, conseillez-moi' : 'Peu importe, conseillez-moi'} desc={offrir ? 'Le sommelier choisit une valeur sûre, qui fait plaisir' : 'Le sommelier choisit la couleur qui va le mieux'} accent={true} onClick={() => pickCouleur(null)}/>
               </div>
-              <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:12}}>
-                {TYPES.map(t => (
-                  <div key={t.id} onClick={() => pickCouleur(t.id)} className="ws-carte ws-tap" style={{background:'linear-gradient(180deg, ' + t.bg + ' 0%, #fffdf9 70%, #ffffff 100%)', border:'1px solid ' + C.bord, borderTop:'4px solid ' + t.color, borderRadius:18, padding:'20px 14px', minHeight:124, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', textAlign:'center', cursor:'pointer', transition:'border-color .3s'}}
-                    onMouseEnter={e => { e.currentTarget.style.borderColor = t.color; }}
-                    onMouseLeave={e => { e.currentTarget.style.borderColor = C.bord; e.currentTarget.style.borderTopColor = t.color; }}>
-                    <div style={{marginBottom:10, display:'flex', justifyContent:'center'}}><Pastille taille={58} fond={'radial-gradient(circle at 35% 30%, #ffffff, ' + t.bg + ' 75%)'}><TypeIcon id={t.id} color={t.color} size={34}/></Pastille></div>
-                    <div style={{...serif, fontSize:22, color:C.ink, fontWeight:600}}>{t.label}</div>
-                    {occasion === 'repas' && conseils && conseils[t.id] === 'conseille' && (
-                      <div style={{marginTop:8, background:C.wine, color:C.bg, borderRadius:999, padding:'4px 12px', ...capsIv(9, C.bg, {letterSpacing:'.12em', fontWeight:600})}}>Conseillé avec ce plat</div>
-                    )}
-                    {occasion === 'repas' && conseils && conseils[t.id] === 'compromis' && (
-                      <div style={{marginTop:8, color:C.muted, fontSize:12, fontStyle:'italic'}}>Accord moins évident</div>
-                    )}
-                  </div>
-                ))}
-              </div>
+              {portrait ? (
+                // Tablette debout : mosaïque photo, comme l'écran de l'occasion (29/11/2026)
+                <div className="ws-cascade" style={{flex:1, display:'grid', gridTemplateColumns:'1fr 1fr', gridTemplateRows:'1fr 1fr', gap:18, width:'100%', maxHeight:700}}>
+                  {TYPES.map((t, i) => {
+                    const avis = occasion === 'repas' && conseils ? conseils[t.id] : null;
+                    return <TuileChoix key={t.id} photo={'vendor/accords/couleur-' + (t.id === 'rosé' ? 'rose' : t.id) + '.webp?v=5'} nom={t.label} teinte={gamme(i)}
+                      icone={<TypeIcon id={t.id} color={t.color} size={48}/>} badge={avis === 'conseille' ? 'Conseillé avec ce plat' : null}
+                      note={avis === 'compromis' ? 'Accord moins évident' : null} onClick={() => pickCouleur(t.id)}/>;
+                  })}
+                </div>
+              ) : (
+                <div className="ws-cascade" style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:12}}>
+                  {TYPES.map(t => (
+                    <div key={t.id} onClick={() => pickCouleur(t.id)} className="ws-carte ws-tap" style={{background:'linear-gradient(180deg, ' + t.bg + ' 0%, #fffdf9 70%, #ffffff 100%)', border:'1px solid ' + C.bord, borderTop:'4px solid ' + t.color, borderRadius:18, padding:'20px 14px', minHeight:124, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', textAlign:'center', cursor:'pointer', transition:'border-color .3s'}}
+                      onMouseEnter={e => { e.currentTarget.style.borderColor = t.color; }}
+                      onMouseLeave={e => { e.currentTarget.style.borderColor = C.bord; e.currentTarget.style.borderTopColor = t.color; }}>
+                      <div style={{marginBottom:10, display:'flex', justifyContent:'center'}}><Pastille taille={58} fond={'radial-gradient(circle at 35% 30%, #ffffff, ' + t.bg + ' 75%)'}><TypeIcon id={t.id} color={t.color} size={34}/></Pastille></div>
+                      <div style={{...serif, fontSize:22, color:C.ink, fontWeight:600}}>{t.label}</div>
+                      {occasion === 'repas' && conseils && conseils[t.id] === 'conseille' && (
+                        <div style={{marginTop:8, background:C.wine, color:C.bg, borderRadius:999, padding:'4px 12px', ...capsIv(9, C.bg, {letterSpacing:'.12em', fontWeight:600})}}>Conseillé avec ce plat</div>
+                      )}
+                      {occasion === 'repas' && conseils && conseils[t.id] === 'compromis' && (
+                        <div style={{marginTop:8, color:C.muted, fontSize:12}}>Accord moins évident</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1808,9 +2016,9 @@ function Selection({setView, setResults, depart}) {
             <p style={{fontSize:13, color:C.muted, lineHeight:1.7, marginBottom:22}}>Voulez-vous plutôt un vin pour accompagner ce plat ?</p>
             <div style={{display:'flex', flexDirection:'column', gap:10}}>
               <button onClick={() => { setOccasion('repas'); setPlatLibre(info.plat); run({occasion:'repas', platLibre:info.plat, couleur:null}); }}
-                style={{background:C.wine, color:'#fdf8f0', border:'none', borderRadius:50, padding:'12px 22px', cursor:'pointer', fontFamily:'Montserrat,sans-serif', fontSize:14, fontWeight:600}}>Oui, un vin pour accompagner ce plat</button>
+                style={{background:C.wine, color:'#fdf8f0', border:'none', borderRadius:50, padding:'12px 22px', cursor:'pointer', ...serif, fontSize:19, fontWeight:600}}>Oui, un vin pour accompagner ce plat</button>
               <button onClick={() => { setInfo(null); setHist(h => h.filter(s => s !== 'thinking')); setScreen('recette'); }}
-                style={{background:'transparent', color:C.wine, border:'1.5px solid ' + C.bord2, borderRadius:50, padding:'11px 22px', cursor:'pointer', fontFamily:'Montserrat,sans-serif', fontSize:13}}>Changer de recette</button>
+                style={{background:'transparent', color:C.wine, border:'1.5px solid ' + C.bord2, borderRadius:50, padding:'11px 22px', cursor:'pointer', ...serif, fontSize:18, fontWeight:600}}>Changer de recette</button>
             </div>
           </div>
         )}
@@ -1903,7 +2111,7 @@ function QuestionAvis({cle, mode, occasion, budget, vins}) {
   return (
     <div style={{...sans, display:'flex', alignItems:'center', justifyContent:'center', gap:14, minHeight:60, marginTop:22, flexWrap:'wrap'}}>
       {repondu
-        ? <span style={{...serif, fontStyle:'italic', fontSize:20, color:I.muted}}>Merci</span>
+        ? <span style={{...serif, fontSize:21, fontWeight:600, color:I.muted}}>Merci</span>
         : <>
             <span style={{fontSize:14, color:I.body}}>Ce conseil vous aide-t-il ?</span>
             <div style={{display:'flex', gap:10}}>
@@ -1960,8 +2168,8 @@ function Results({results, setView, setResults, setOccupe}) {
         <h2 style={{...serif, fontSize:34, fontWeight:500, color:IV.ink, margin:'0 0 10px'}}>Aucun vin ne correspond</h2>
         <p style={{fontSize:14, color:IV.muted, marginBottom:26}}>Essayez un autre budget, ou décrivez votre plat au sommelier.</p>
         <div style={{display:'flex', gap:12, justifyContent:'center', flexWrap:'wrap'}}>
-          <button onClick={()=>setView('selection')} style={{...sans, minHeight:52, padding:'0 26px', background:IV.wine, color:IV.bg, border:'none', borderRadius:999, fontSize:14, fontWeight:600, cursor:'pointer'}}>Réessayer</button>
-          <button onClick={()=>setView('chat')} style={{...sans, minHeight:52, padding:'0 26px', background:'transparent', color:IV.ink, border:'1px solid '+IV.line2, borderRadius:999, fontSize:14, cursor:'pointer'}}>Demander au sommelier</button>
+          <button onClick={()=>setView('selection')} style={{...sans, minHeight:52, padding:'0 26px', background:IV.wine, color:IV.bg, border:'none', borderRadius:999, ...serif, fontSize:19, fontWeight:600, cursor:'pointer'}}>Réessayer</button>
+          <button onClick={()=>setView('chat')} style={{...sans, minHeight:52, padding:'0 26px', background:'transparent', color:IV.ink, border:'1px solid '+IV.line2, borderRadius:999, ...serif, fontSize:19, fontWeight:600, cursor:'pointer'}}>Demander au sommelier</button>
         </div>
       </div>
     </div>
@@ -1977,7 +2185,7 @@ function Results({results, setView, setResults, setOccupe}) {
     <div style={{minHeight:'var(--ecran, 100vh)', background:'transparent', color:IV.ink, paddingBottom:96}}>
       {/* En-tête */}
       <div style={{display:'flex', alignItems:'center', justifyContent:'space-between', padding:'22px 24px 18px', borderBottom:'1px solid '+IV.line}}>
-        <button onClick={()=>setView('selection')} style={{...sans, display:'flex', alignItems:'center', gap:8, minHeight:46, padding:'0 18px 0 12px', background:'transparent', border:'1px solid '+IV.line2, borderRadius:999, color:IV.ink, fontSize:13, letterSpacing:'.04em', cursor:'pointer'}}>
+        <button onClick={()=>setView('selection')} style={{...sans, display:'flex', alignItems:'center', gap:8, minHeight:46, padding:'0 18px 0 12px', background:'transparent', border:'1px solid '+IV.line2, borderRadius:999, color:IV.ink, ...serif, fontSize:19, fontWeight:600, cursor:'pointer'}}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
           Retour
         </button>
@@ -2014,16 +2222,16 @@ function Results({results, setView, setResults, setOccupe}) {
               <PastilleCouleur wine={hero}/>
             </div>
             <div>
-              {surtitreVin(hero) && <div style={caps(12, IV.gold, {fontWeight:600, letterSpacing:'.16em', marginBottom:6})}>{surtitreVin(hero)}</div>}
+              {surtitreVin(hero) && <div style={{fontSize:15, color:IV.gold, marginBottom:6}}>{surtitreVin(hero)}</div>}
               <h2 style={{...serif, margin:0, fontSize:'clamp(1.8rem,5vw,2.5rem)', fontWeight:600, lineHeight:1.04, color:IV.ink}}>{nomVin(hero)}</h2>
             </div>
-            <div style={caps(11, IV.muted, {letterSpacing:'.14em', lineHeight:1.5})}>{detailsVin(hero)}</div>
+            <div style={{fontSize:15, color:IV.muted, lineHeight:1.5}}>{detailsVin(hero)}</div>
             <div style={{height:1, background:IV.line}}/>
-            {(hero.aiReason || hero.tastingNotes) && <p style={{...serif, margin:0, fontStyle:'italic', fontSize:19, lineHeight:1.4, color:'#3f2a26'}}>{hero.aiReason || hero.tastingNotes}</p>}
+            {(hero.aiReason || hero.tastingNotes) && <p style={{margin:0, fontSize:16, lineHeight:1.55, color:'#3f2a26'}}>{hero.aiReason || hero.tastingNotes}</p>}
             <EmplacementVin wine={hero} grand={true}/>
             <div style={{marginTop:'auto', display:'flex', alignItems:'flex-end', justifyContent:'space-between', gap:12, flexWrap:'wrap', paddingTop:6}}>
               <div style={{display:'flex', flexDirection:'column', gap:5}}>
-                {hero.accord && <span style={caps(10, IV.gold)}>{hero.accord}</span>}
+                {hero.accord && <span style={{fontSize:14, color:IV.gold}}>{hero.accord}</span>}
                 <span style={{...serif, fontSize:46, fontWeight:600, lineHeight:.9, color:IV.wine}}>{prix(hero.price)}</span>
               </div>
             </div>
@@ -2043,10 +2251,10 @@ function Results({results, setView, setResults, setOccupe}) {
                   <PhotoVin wine={w} h={200}/>
                 </div>
                 <div>
-                  {surtitreVin(w) && <div style={caps(10, IV.gold, {fontWeight:600, letterSpacing:'.14em', marginBottom:5})}>{surtitreVin(w)}</div>}
+                  {surtitreVin(w) && <div style={{fontSize:13, color:IV.gold, marginBottom:5}}>{surtitreVin(w)}</div>}
                   <h3 style={{...serif, margin:0, fontSize:24, fontWeight:600, lineHeight:1.08, color:IV.ink}}>{nomVin(w)}</h3>
                 </div>
-                <div style={caps(10, IV.muted, {letterSpacing:'.12em', lineHeight:1.5})}>{detailsVin(w)}</div>
+                <div style={{fontSize:13, color:IV.muted, lineHeight:1.5}}>{detailsVin(w)}</div>
                 {(w.aiReason || w.tastingNotes) && <p style={{margin:0, fontSize:13, lineHeight:1.6, color:IV.body}}>{w.aiReason || w.tastingNotes}</p>}
                 <EmplacementVin wine={w}/>
                 <div style={{marginTop:'auto', display:'flex', alignItems:'baseline', justifyContent:'space-between', paddingTop:6}}>
@@ -2063,7 +2271,7 @@ function Results({results, setView, setResults, setOccupe}) {
           <div style={{marginTop:22, textAlign:'center'}}>
             {relance === 'epuise'
               ? <p style={{margin:0, fontSize:13, lineHeight:1.6, color:IV.body, background:IV.soft, borderRadius:12, padding:'12px 16px'}}>{"Vous avez vu tous les vins du rayon qui répondent à votre recherche. Pour d'autres idées, changez de budget ou demandez au sommelier."}</p>
-              : <button onClick={autresVins} disabled={relance === 'attente'} className="ws-tap" style={{...sans, display:'inline-flex', alignItems:'center', justifyContent:'center', gap:10, minHeight:58, padding:'0 30px', background:IV.surface, border:'1.5px solid '+IV.wine, borderRadius:999, color:IV.wine, fontSize:15, fontWeight:600, letterSpacing:'.03em', cursor:relance === 'attente' ? 'default' : 'pointer', opacity:relance === 'attente' ? .6 : 1}}>
+              : <button onClick={autresVins} disabled={relance === 'attente'} className="ws-tap" style={{...sans, display:'inline-flex', alignItems:'center', justifyContent:'center', gap:10, minHeight:58, padding:'0 30px', background:IV.surface, border:'1.5px solid '+IV.wine, borderRadius:999, color:IV.wine, ...serif, fontSize:21, fontWeight:600, cursor:relance === 'attente' ? 'default' : 'pointer', opacity:relance === 'attente' ? .6 : 1}}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4"/></svg>
                   {relance === 'attente' ? 'Le sommelier cherche…' : 'Voir 3 autres vins'}
                 </button>}
@@ -2076,8 +2284,8 @@ function Results({results, setView, setResults, setOccupe}) {
 
         {/* Actions */}
         <div style={{marginTop:results.avis ? 12 : 28, display:'flex', gap:12, flexWrap:'wrap'}}>
-          <button onClick={()=>setView('home')} className="ws-tap" style={{...sans, flex:1, minWidth:200, minHeight:58, background:'linear-gradient(135deg, #7a2232, #5e1622 55%, #4a0f1a)', border:'none', borderRadius:999, color:IV.bg, fontSize:15, fontWeight:600, letterSpacing:'.03em', cursor:'pointer', boxShadow:'0 14px 28px -12px rgba(94,22,34,.6), inset 0 0 0 1px rgba(216,189,132,.2)'}}>Nouvelle recherche</button>
-          <button onClick={()=>setView('chat')} className="ws-tap" style={{...sans, flex:1, minWidth:200, minHeight:58, background:'rgba(255,255,255,.55)', border:'1px solid '+IV.line2, borderRadius:999, color:IV.ink, fontSize:15, cursor:'pointer'}}>Demander au sommelier</button>
+          <button onClick={()=>setView('home')} className="ws-tap" style={{...sans, flex:1, minWidth:200, minHeight:58, background:'linear-gradient(135deg, #7a2232, #5e1622 55%, #4a0f1a)', border:'none', borderRadius:999, color:IV.bg, ...serif, fontSize:21, fontWeight:600, cursor:'pointer', boxShadow:'0 14px 28px -12px rgba(94,22,34,.6), inset 0 0 0 1px rgba(216,189,132,.2)'}}>Nouvelle recherche</button>
+          <button onClick={()=>setView('chat')} className="ws-tap" style={{...sans, flex:1, minWidth:200, minHeight:58, background:'rgba(255,255,255,.55)', border:'1px solid '+IV.line2, borderRadius:999, color:IV.ink, ...serif, fontSize:21, fontWeight:600, cursor:'pointer'}}>Demander au sommelier</button>
         </div>
       </div>
       {modal && <WineModal wine={modal} onClose={()=>setModal(null)}/>}
@@ -2576,7 +2784,7 @@ function App() {
       {(view==='results' || view==='mystery' || view==='chat') && !sommelierOccupe && (
         <button
           onClick={()=>{ terminerSession('termine'); setResults([]); setView('home'); try{ sessionStorage.removeItem('ws_age_ok'); }catch(e){} setAgeOk(false); }}
-          style={{position:'fixed', ...(view==='chat' ? {top:22} : {bottom:56}), right:'max(20px, calc(50% - 316px))', zIndex:50, minHeight:46, background:view==='chat' ? '#ffffff' : C.wine, color:view==='chat' ? C.wine : '#faf6ee', border:'1px solid ' + C.wine, borderRadius:999, padding:'0 22px', fontSize:13, fontWeight:500, letterSpacing:'.03em', cursor:'pointer', boxShadow:view==='chat' ? 'none' : '0 12px 30px rgba(94,22,34,.22)', fontFamily:'Montserrat,sans-serif'}}
+          style={{position:'fixed', ...(view==='chat' ? {top:22} : {bottom:56}), right:'max(20px, calc(50% - 316px))', zIndex:50, minHeight:46, background:view==='chat' ? '#ffffff' : C.wine, color:view==='chat' ? C.wine : '#faf6ee', border:'1px solid ' + C.wine, borderRadius:999, padding:'0 24px', fontSize:20, fontWeight:600, cursor:'pointer', boxShadow:view==='chat' ? 'none' : '0 12px 30px rgba(94,22,34,.22)', fontFamily:"'Cormorant Garamond',serif"}}
          className="ws-tap">J'ai terminé</button>
       )}
       <div style={{height:34}}/>
