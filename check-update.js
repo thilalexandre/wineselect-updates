@@ -562,6 +562,13 @@ const FILES = [
     minLength: 1000,
     checkSyntax: true, // fichier exécutable : on vérifie qu'il est syntaxiquement valide avant de l'appliquer
   },
+  // Surveillance (3 déc. 2026) : lancée par serveur.js, relance le serveur s'il ne répond plus.
+  {
+    name: 'surveillance-borne.js',
+    url: 'https://raw.githubusercontent.com/thilalexandre/wineselect-updates/refs/heads/main/surveillance-borne.js',
+    minLength: 1000,
+    checkSyntax: true,
+  },
   // Moteur d'accords (septembre 2026) : chargés par serveur.js. S'ils manquent,
   // le serveur fonctionne quand même, avec l'ancien tri par catégorie.
   {

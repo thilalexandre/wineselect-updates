@@ -183,6 +183,10 @@ app.use((req, res, next) => {
   if (CHEMINS_INTERDITS.test(chemin.replace(/\\/g, '/'))) return res.status(404).end();
   next();
 });
+// Dernière demande de l'écran (hors /version, appelé chaque minute en veille) :
+// la borne ne se relance jamais pendant qu'un client s'en sert (voir surveillance).
+let derniereActiviteEcran = 0;
+app.use((req, res, next) => { if (req.path !== '/version') derniereActiviteEcran = Date.now(); next(); });
 // Mode connecté : le catalogue servi à l'écran est celui du serveur central
 // (copie en mémoire), à la place du fichier wines-data.js de la borne.
 // (Routes toujours déclarées, actives seulement en mode connecté : la borne
@@ -1004,6 +1008,47 @@ if (!ESSAI_MAJ && !fs.existsSync(path.join(__dirname, '.git'))) {
   setInterval(() => {
     if (CONNEXION && new Date().getHours() === HEURE_MAJ_NUIT && ETAT_MAJ.jour !== new Date().toLocaleDateString('fr-CA')) majDeNuit();
   }, (parseFloat(process.env.WINESELECT_MAJ_INTERVALLE_S) || 300) * 1000).unref();
+}
+
+// ── Surveillance de la borne (3 déc. 2026) ──────────────────────────────────
+// Deux tablettes ont gardé l'écran affiché (repli local) pendant des jours sans
+// plus jamais joindre le serveur central, sans que personne ne le voie.
+// 1. surveillance-borne.js, lancé ici en arrière-plan (un seul à la fois) :
+//    relance ce serveur s'il ne répond plus (bloqué ou arrêté).
+// 2. Ici même : en mode connecté, si aucune synchronisation n'a réussi depuis
+//    RELANCE_SANS_SYNCHRO_MIN, le serveur s'arrête et INSTALLER.bat le relance
+//    à neuf (connexions réseau comprises). Seulement borne inactive depuis 3 min,
+//    au plus une fois toutes les 2 h (une vraie coupure d'Internet ne la fait
+//    pas redémarrer en boucle).
+// Jamais sur un poste de développement (dossier .git), ni pendant un essai de
+// mise à jour, ni sans la boucle de relance d'INSTALLER.bat.
+const RELANCE_SANS_SYNCHRO_MIN = 30;
+const RELANCE_ESPACEMENT_MS = 2 * 3600 * 1000;
+const FICHIER_RELANCE = path.join(DOSSIER_CACHE, 'relance-synchro.json');
+function boucleDeRelance() {
+  try { return fs.readFileSync(path.join(__dirname, 'INSTALLER.bat'), 'utf-8').includes(':boucleServeur'); } catch (e) { return false; }
+}
+if (!ESSAI_MAJ && !fs.existsSync(path.join(__dirname, '.git')) && PORT === 3000 && process.platform === 'win32' &&
+    process.env.WINESELECT_SANS_SURVEILLANCE !== '1' && boucleDeRelance()) {
+  if (fs.existsSync(path.join(__dirname, 'surveillance-borne.js'))) {
+    try {
+      require('child_process').spawn(process.execPath, [path.join(__dirname, 'surveillance-borne.js')], {
+        cwd: __dirname, detached: true, stdio: 'ignore', windowsHide: true,
+      }).unref();
+    } catch (e) { console.warn('⚠️  Surveillance de la borne non lancée : ' + e.message); }
+  }
+  setInterval(() => {
+    if (!CONNEXION || majEnCours) return;
+    const depuis = Date.parse(ETAT_CENTRAL.derniereSynchro || '') || startedAt;
+    if (Date.now() - depuis < RELANCE_SANS_SYNCHRO_MIN * 60 * 1000) return;
+    if (Date.now() - derniereActiviteEcran < 3 * 60 * 1000) return;
+    let derniere = 0;
+    try { derniere = JSON.parse(fs.readFileSync(FICHIER_RELANCE, 'utf-8')).le || 0; } catch (e) {}
+    if (Date.now() - derniere < RELANCE_ESPACEMENT_MS) return;
+    try { ecrireCache(FICHIER_RELANCE, { le: Date.now(), erreur: ETAT_CENTRAL.derniereErreur }); } catch (e) {}
+    console.warn('🔄 Aucune synchronisation depuis ' + RELANCE_SANS_SYNCHRO_MIN + ' min (' + (ETAT_CENTRAL.derniereErreur || 'raison inconnue') + ') : redémarrage du serveur de la borne.');
+    setTimeout(() => process.exit(0), 500); // INSTALLER.bat relance le serveur
+  }, 60 * 1000).unref();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
