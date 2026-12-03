@@ -441,15 +441,78 @@ const FICHIER_CACHE_CONFIG = path.join(DOSSIER_CACHE, 'config.json');
 const SYNCHRO_MS = (parseFloat(process.env.WINESELECT_SYNCHRO_SECONDES) || 60) * 1000;
 const ETAT_CENTRAL = { versionCatalogue: null, derniereSynchro: null, joignable: null, derniereErreur: null, magasin: null };
 
+// ── Adresse de secours et diagnostic réseau (3 déc. 2026) ──────────────────
+// La tablette du Super U a cessé de joindre gestion.wineselect-france.fr tout en
+// gardant Internet (filtrage du réseau du magasin ?). Si l'adresse principale
+// échoue (réseau, pas une réponse HTTP), la borne essaie la même application
+// sous l'adresse de Scalingo. La synchronisation essaie toujours la principale
+// d'abord ; les autres appels prennent celle qui a marché en dernier.
+// La cause de l'échec est traduite (DNS, connexion refusée, délai, certificat
+// intercepté...) pour l'écran de dépannage, et envoyée au serveur central
+// (en-tête X-WineSelect-Diagnostic) dès qu'il est joint, panne comprise.
+const ADRESSES_SECOURS = { 'https://gestion.wineselect-france.fr': 'https://wineselect.osc-fr1.scalingo.io' };
+if (process.env.WINESELECT_SECOURS_CENTRAL) { // tests : « principale=>secours »
+  const [a, b] = process.env.WINESELECT_SECOURS_CENTRAL.split('=>');
+  if (a && b) ADRESSES_SECOURS[a.trim()] = b.trim();
+}
+const RESEAU = { surSecours: false, echecPrincipale: null, panne: null };
+const LIBELLES_RESEAU = {
+  ENOTFOUND: 'adresse introuvable (DNS)', EAI_AGAIN: 'adresse introuvable pour l\'instant (DNS)',
+  ECONNREFUSED: 'connexion refusée', ECONNRESET: 'connexion coupée (filtrage du réseau ?)',
+  ETIMEDOUT: 'délai de connexion dépassé', UND_ERR_CONNECT_TIMEOUT: 'délai de connexion dépassé',
+  ENETUNREACH: 'réseau injoignable', EHOSTUNREACH: 'serveur injoignable',
+  SELF_SIGNED_CERT_IN_CHAIN: 'certificat intercepté (filtrage du réseau)', DEPTH_ZERO_SELF_SIGNED_CERT: 'certificat intercepté (filtrage du réseau)',
+  UNABLE_TO_GET_ISSUER_CERT_LOCALLY: 'certificat intercepté (filtrage du réseau)', UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'certificat non vérifiable (filtrage du réseau ?)',
+  ERR_TLS_CERT_ALTNAME_INVALID: 'certificat d\'un autre site (filtrage du réseau)',
+  CERT_HAS_EXPIRED: 'certificat expiré (horloge de la tablette ?)', CERT_NOT_YET_VALID: 'certificat pas encore valable (horloge de la tablette ?)',
+};
+function causeReseau(e) {
+  if (!e) return 'erreur inconnue';
+  if (e.name === 'TimeoutError' || e.name === 'AbortError') return 'pas de réponse dans le délai';
+  const c = e.cause || {};
+  const code = c.code || (Array.isArray(c.errors) && c.errors[0] && c.errors[0].code) || e.code || '';
+  return (LIBELLES_RESEAU[code] || c.message || e.message || 'erreur réseau') + (code ? ' [' + code + ']' : '');
+}
+const enAscii = s => String(s).normalize('NFD').replace(/[^\x20-\x7e]/g, '').slice(0, 300);
+// Appel au serveur central par l'adresse principale, sinon de secours.
+async function fetchCentral(cheminComplet, init, delaiMs, principaleDAbord) {
+  const principale = CONNEXION.serveur, secours = ADRESSES_SECOURS[principale];
+  const ordre = secours ? (RESEAU.surSecours && !principaleDAbord ? [secours, principale] : [principale, secours]) : [principale];
+  let echec = null;
+  for (const adresse of ordre) {
+    try {
+      const r = await fetch(adresse + cheminComplet, Object.assign({}, init, { signal: AbortSignal.timeout(delaiMs) }));
+      if (adresse === principale) {
+        if (RESEAU.surSecours) console.log('✅ Adresse principale du serveur central de nouveau joignable.');
+        RESEAU.surSecours = false; RESEAU.echecPrincipale = null;
+      } else {
+        if (!RESEAU.surSecours) console.warn('🛟 Adresse principale injoignable (' + RESEAU.echecPrincipale + ') : adresse de secours ' + adresse + '.');
+        RESEAU.surSecours = true;
+      }
+      return r;
+    } catch (e) {
+      echec = e;
+      if (adresse === principale) RESEAU.echecPrincipale = causeReseau(e);
+    }
+  }
+  throw new Error(secours ? 'principale : ' + RESEAU.echecPrincipale + ' ; secours : ' + causeReseau(echec) : causeReseau(echec));
+}
+// En-tête de diagnostic (ASCII) joint à la synchronisation, ou null s'il n'y a rien à dire.
+function diagnosticReseau() {
+  const parties = [];
+  if (RESEAU.surSecours) parties.push('adresse de secours ; principale : ' + RESEAU.echecPrincipale);
+  if (RESEAU.panne) parties.push('panne depuis ' + RESEAU.panne.debut.slice(0, 16) + 'Z : ' + RESEAU.panne.cause);
+  return parties.length ? enAscii(parties.join(' | ')) : null;
+}
+
 async function appelCentral(chemin, options) {
   const o = options || {};
-  const r = await fetch(CONNEXION.serveur + '/api/borne' + chemin, {
+  const r = await fetchCentral('/api/borne' + chemin, {
     method: o.corps ? 'POST' : 'GET',
     headers: Object.assign({ Authorization: 'Bearer ' + CONNEXION.jeton, 'X-WineSelect-Version': VERSION_BORNE },
       o.corps ? { 'Content-Type': 'application/json' } : {}, o.entetes || {}),
     body: o.corps ? JSON.stringify(o.corps) : undefined,
-    signal: AbortSignal.timeout(o.delai || 15000),
-  });
+  }, o.delai || 15000, !!o.principaleDAbord);
   let corps = null;
   try { corps = await r.json(); } catch (e) { /* réponse vide ou illisible */ }
   return { status: r.status, corps };
@@ -514,10 +577,9 @@ function resumePhotos() {
 }
 async function telechargerPhoto(fichier) {
   if (!CONNEXION || !NOM_PHOTO.test(fichier)) return false;
-  const r = await fetch(CONNEXION.serveur + '/api/borne/photos/' + encodeURIComponent(fichier), {
+  const r = await fetchCentral('/api/borne/photos/' + encodeURIComponent(fichier), {
     headers: { Authorization: 'Bearer ' + CONNEXION.jeton, 'X-WineSelect-Version': VERSION_BORNE },
-    signal: AbortSignal.timeout(20000),
-  });
+  }, 20000);
   if (r.status !== 200 || !/^image\//.test(r.headers.get('content-type') || '')) {
     ETAT_PHOTOS.dernierEchec = { fichier, raison: 'HTTP ' + r.status, le: new Date().toISOString() };
     return false;
@@ -579,7 +641,12 @@ app.get('/' + PREFIXE_PHOTO + ':fichier', async (req, res) => {
 async function synchroniser() {
   try {
     // État des photos joint à l'appel : visible du super admin (Magasins → bornes).
-    const conf = await appelCentral('/config', { entetes: { 'X-WineSelect-Photos': resumePhotos() } });
+    // Panne de moins de 5 min (coupure passagère) : rien à signaler.
+    if (RESEAU.panne && Date.now() - Date.parse(RESEAU.panne.debut) < 5 * 60 * 1000) RESEAU.panneCourte = true;
+    const diagnostic = RESEAU.panneCourte ? (RESEAU.surSecours ? diagnosticReseau() : null) : diagnosticReseau();
+    const entetes = Object.assign({ 'X-WineSelect-Photos': resumePhotos() }, diagnostic ? { 'X-WineSelect-Diagnostic': diagnostic } : {});
+    const conf = await appelCentral('/config', { entetes, principaleDAbord: true });
+    if (conf.status === 200) { RESEAU.panne = null; RESEAU.panneCourte = false; } // panne signalée (ou trop courte pour l'être)
     if (conf.status !== 200 || !conf.corps) {
       throw new Error('HTTP ' + conf.status + (conf.corps && conf.corps.error ? ' — ' + conf.corps.error : ''));
     }
@@ -594,13 +661,16 @@ async function synchroniser() {
     if (ETAT_CENTRAL.joignable === false) console.log('✅ Serveur central de nouveau joignable.');
     ETAT_CENTRAL.joignable = true;
     ETAT_CENTRAL.derniereSynchro = new Date().toISOString();
-    ETAT_CENTRAL.derniereErreur = null;
+    // Joint par l'adresse de secours : la cause reste visible sur l'écran de dépannage.
+    ETAT_CENTRAL.derniereErreur = RESEAU.surSecours ? 'adresse principale : ' + RESEAU.echecPrincipale + ' (adresse de secours utilisée)' : null;
     envoyerMesuresEnAttente(); // satisfaction et usage gardés pendant une coupure
     telechargerPhotosManquantes(BASE_CATALOG); // en arrière-plan, sans bloquer la synchronisation
   } catch (e) {
     if (ETAT_CENTRAL.joignable !== false) console.warn('⚠️  Serveur central injoignable (' + e.message + ') : la borne continue avec sa copie locale.');
     ETAT_CENTRAL.joignable = false;
     ETAT_CENTRAL.derniereErreur = e.message;
+    if (!RESEAU.panne) RESEAU.panne = { debut: new Date().toISOString(), cause: e.message };
+    else RESEAU.panne.cause = e.message;
   }
 }
 
